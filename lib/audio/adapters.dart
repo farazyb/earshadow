@@ -9,15 +9,27 @@ class JustAudioClipPlayer implements ClipPlayer {
   final _player = AudioPlayer();
 
   @override
-  Future<void> play(Pack pack, Sentence sentence) async {
+  Future<bool> play(Pack pack, Sentence sentence) async {
     final path = pack.clipPath(sentence);
     if (pack.location.isAsset) {
       await _player.setAudioSource(AudioSource.asset(path));
     } else {
       await _player.setFilePath(path);
     }
-    // just_audio's play() completes at the end of the clip or on pause/stop.
-    await _player.play();
+    // just_audio's play() returns at the end of the clip or on pause, but
+    // leaves playing true after a clip ends, so the next clip would start by
+    // itself while play() returned at once. Pausing here resets that. When
+    // audio focus is refused play() never returns, hence the timeout.
+    var timedOut = false;
+    await _player.play().timeout(
+          Duration(milliseconds: sentence.durationMs) +
+              const Duration(seconds: 5),
+          onTimeout: () => timedOut = true,
+        );
+    final completed =
+        !timedOut && _player.processingState == ProcessingState.completed;
+    await _player.pause();
+    return completed;
   }
 
   @override
@@ -34,13 +46,21 @@ class TtsCueSpeaker implements CueSpeaker {
 
   Future<void> _init() => _ready ??= () async {
         await _tts.awaitSpeakCompletion(true);
+        // Cues are English words, so they must not follow the phone's own
+        // speech language.
+        await _tts.setLanguage('en-US');
         await _tts.setSpeechRate(0.5);
       }();
 
   @override
   Future<void> speak(String text) async {
     await _init();
-    await _tts.speak(text);
+    // flutter_tts never completes speak() after an engine error, so a cue
+    // that overruns its expected length is dropped rather than hanging.
+    await _tts.speak(text).timeout(
+          Duration(seconds: 5, milliseconds: text.length * 150),
+          onTimeout: () => _tts.stop(),
+        );
   }
 
   @override

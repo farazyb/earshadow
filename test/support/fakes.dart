@@ -3,29 +3,32 @@ import 'dart:async';
 import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
 
-/// Plays for the clip's own length unless stopped first.
+/// Plays for the clip's own length unless stopped or interrupted first.
 class FakePlayer implements ClipPlayer {
   final plays = <String>[];
-  Completer<void>? _current;
+  Completer<bool>? _current;
   Timer? _timer;
 
   @override
-  Future<void> play(Pack pack, Sentence sentence) {
+  Future<bool> play(Pack pack, Sentence sentence) {
     plays.add(sentence.id);
-    final done = Completer<void>();
+    final done = Completer<bool>();
     _current = done;
     _timer = Timer(Duration(milliseconds: sentence.durationMs), () {
-      if (!done.isCompleted) done.complete();
+      if (!done.isCompleted) done.complete(true);
     });
     return done.future;
   }
 
-  @override
-  Future<void> stop() async {
+  /// The system took playback away, as when earbuds are unplugged.
+  void interrupt() {
     _timer?.cancel();
     final c = _current;
-    if (c != null && !c.isCompleted) c.complete();
+    if (c != null && !c.isCompleted) c.complete(false);
   }
+
+  @override
+  Future<void> stop() async => interrupt();
 }
 
 /// Each cue takes two seconds, like a short spoken phrase.

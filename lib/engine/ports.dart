@@ -1,13 +1,15 @@
 import '../pack/pack.dart';
 
-/// Plays one clip. [play] completes when the clip ends or [stop] is called.
+/// Plays one clip. [play] completes when playback ends and says whether the
+/// clip played to its end; it is false when [stop] was called or the system
+/// interrupted playback (earbuds unplugged, audio focus lost or refused).
 abstract class ClipPlayer {
-  Future<void> play(Pack pack, Sentence sentence);
+  Future<bool> play(Pack pack, Sentence sentence);
   Future<void> stop();
 }
 
 /// Speaks short cues with the phone's own voice. [speak] completes when the
-/// cue has been spoken or [stop] is called.
+/// cue has been spoken, [stop] is called or speech fails.
 abstract class CueSpeaker {
   Future<void> speak(String text);
   Future<void> stop();

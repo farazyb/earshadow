@@ -1,6 +1,5 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/session_engine.dart';
@@ -18,8 +17,6 @@ class SessionLauncher {
   final _speaker = TtsCueSpeaker();
 
   Future<void> start(Pack pack) async {
-    // Without this grant Android hides the lock-screen media controls.
-    await Permission.notification.request();
     final prefs = await SharedPreferences.getInstance();
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,

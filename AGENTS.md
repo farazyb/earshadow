@@ -8,12 +8,12 @@ An Android-only Flutter app for language shadowing with the screen off. It is in
 - `lib/engine/` the session engine in plain Dart: loop, repeat/next/back, earbud press counting. It talks to the outside only through the ports in `ports.dart`.
 - `lib/audio/` Android adapters: `just_audio` player, `flutter_tts` cues, `shared_preferences` progress, and the `audio_service` handler that owns the foreground service and media session.
 - `lib/ui/` the single setup screen. Keep every control labelled for TalkBack.
-- `assets/packs/gettysburg/` the bundled public-domain sample pack; rebuild it with `tool/make_sample_pack.ps1` (Windows speech synthesizer).
+- `assets/packs/gettysburg/` the bundled public-domain sample pack (human LibriVox reading); rebuild it with `tool/make_sample_pack.py`.
 - `tool/screen_off_session.sh` the screen-off session check.
 
 ## Toolchain
 
-Flutter stable, Android SDK platform 37, and a JDK 17 or newer reachable by Gradle (Android Studio's bundled JBR works; set `JAVA_HOME`). The emulator image is `Medium_Phone_API_37.0`.
+Flutter stable, the Android SDK with platform 37, and a JDK 17 or newer for Gradle (Android Studio's bundled JBR works; set `JAVA_HOME` to it). If `flutter` is not on `PATH`, clone it with `git clone --depth 1 -b stable https://github.com/flutter/flutter.git` into your own temp folder and put its `bin` on `PATH`; nobody has to install it for you. The emulator image is `Medium_Phone_API_37.0`.
 
 ## Gate
 

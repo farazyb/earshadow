@@ -130,4 +130,18 @@ void main() {
       expect(r.player.plays, ['s1', 's1']);
     });
   });
+
+  test('an interrupted clip pauses the session instead of replaying', () {
+    fakeAsync((async) {
+      final r = _Rig();
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.player.interrupt();
+      async.elapse(const Duration(minutes: 2));
+
+      expect(r.engine.playing, isFalse);
+      expect(r.player.plays, ['s1']);
+    });
+  });
 }

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "app.shadowing.screenless_shadowing"
-    compileSdk = 37
+    compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

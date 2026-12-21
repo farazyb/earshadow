@@ -4,9 +4,9 @@ import '../pack/pack.dart';
 
 /// The app's one screen: choose a pack, start the session.
 ///
-/// It is built for TalkBack: every control carries a spoken label, the pack
-/// choice is one labelled group, and the main action fills the lower half so
-/// it is easy to find by touch.
+/// Built for TalkBack: the heading, each pack and the main button speak their
+/// own labels, and the main button is a tall bar at the bottom so it is easy
+/// to find by touch.
 class SetupScreen extends StatefulWidget {
   const SetupScreen({
     super.key,

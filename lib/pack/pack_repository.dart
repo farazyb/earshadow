@@ -35,9 +35,10 @@ class PackRepository {
     if (!await dir.exists()) return const [];
     final packs = <Pack>[];
     await for (final entry in dir.list()) {
-      final manifest = File('${entry.path}/manifest.json');
-      if (entry is! Directory || !await manifest.exists()) continue;
+      if (entry is! Directory) continue;
       try {
+        final manifest = File('${entry.path}/manifest.json');
+        if (!await manifest.exists()) continue;
         final json = jsonDecode(await manifest.readAsString());
         packs.add(
           Pack.fromJson(
@@ -45,8 +46,9 @@ class PackRepository {
             PackLocation.directory(entry.path.replaceAll('\\', '/')),
           ),
         );
-      } on FormatException {
-        // A broken pack is left out of the list rather than blocking setup.
+      } on Object {
+        // Any unreadable or malformed pack is left out of the list so it
+        // cannot hide the others.
         continue;
       }
     }

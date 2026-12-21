@@ -17,12 +17,8 @@ void main() {
     final pack = Pack.fromJson(_manifest(), const PackLocation.asset(_dir));
 
     expect(pack.id, 'gettysburg-sample');
-    expect(pack.sentences, hasLength(7));
-    expect(
-      pack.sentences.first.text,
-      'Four score and seven years ago our fathers brought forth on this '
-      'continent a new nation.',
-    );
+    expect(pack.sentences, hasLength(9));
+    expect(pack.sentences.first.text, 'Four score and seven years ago our fathers brought forth on this continent a new nation conceived in liberty and dedicated to the proposition that all men are created equal.');
     for (final s in pack.sentences) {
       expect(File('$_dir/${s.audio}').existsSync(), isTrue, reason: s.audio);
       expect(s.words, isNotEmpty);

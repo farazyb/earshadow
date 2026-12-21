@@ -8,6 +8,9 @@
 # session run for the given minutes (default 10), then checks that the screen
 # stayed off, the foreground service and media session are alive and the
 # session kept looping. Exits non-zero on any failed check.
+#
+# After the screen goes off the script also unplugs the emulated battery and
+# forces Doze, as on a phone lying idle on battery, and restores both on exit.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
@@ -16,6 +19,12 @@ OUT="${2:-build/screen_off_session}"
 PKG=app.shadowing.screenless_shadowing
 APK=build/app/outputs/flutter-apk/app-debug.apk
 mkdir -p "$OUT"
+
+restore_power() {
+  adb shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
+  adb shell dumpsys battery reset >/dev/null 2>&1 || true
+}
+trap restore_power EXIT
 
 fail() { echo "FAIL: $*" | tee -a "$OUT/result.txt"; exit 1; }
 pass() { echo "PASS: $*" | tee -a "$OUT/result.txt"; }
@@ -26,7 +35,6 @@ count() { session_log | grep -c "$1" || true; }
 adb get-state >/dev/null || fail "no device"
 adb install -r "$APK" >/dev/null
 adb shell pm clear "$PKG" >/dev/null
-adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb shell input keyevent KEYCODE_WAKEUP
 adb logcat -c
 
@@ -74,6 +82,10 @@ sleep 3
 adb shell dumpsys power | grep -m1 mWakefulness= | tee "$OUT/wakefulness-start.txt"
 grep -q 'mWakefulness=Asleep' "$OUT/wakefulness-start.txt" || fail "screen did not turn off"
 pass "screen is off"
+adb shell dumpsys battery unplug
+adb shell dumpsys deviceidle force-idle | tee "$OUT/doze.txt"
+[ "$(adb shell dumpsys deviceidle get deep | tr -d '')" = IDLE ] || fail "could not force Doze"
+pass "battery unplugged and Doze forced"
 START_EPOCH="$(date +%s)"
 
 # Earbud buttons with the screen off. The media session service delivers a
@@ -91,10 +103,16 @@ press 2
 adb shell cmd media_session dispatch next; sleep 6
 adb shell cmd media_session dispatch previous; sleep 6
 
-for want in 'repeat index' 'next index' 'back index' 'cue spoken'; do
-  [ "$(count "$want")" -ge 1 ] || fail "no '$want' in the session log"
-done
-pass "earbud presses and media keys reached the session while the screen was off"
+# The presses above must have produced exactly this sequence, in order:
+# 1 press repeat, 2 presses next, 3 presses back, 2 presses next, then the
+# media keys next and previous.
+events() { session_log | grep -oE '\] (repeat|next|back) index=[0-9]+' | sed 's/^] //' | tr '\n' ','; }
+EXPECTED='repeat index=0,next index=1,back index=0,next index=1,next index=2,back index=1,'
+ACTUAL="$(events)"
+echo "$ACTUAL" > "$OUT/press-sequence.txt"
+[ "$ACTUAL" = "$EXPECTED" ] || fail "press sequence was '$ACTUAL', expected '$EXPECTED'"
+[ "$(count 'cue spoken')" -ge 1 ] || fail "no spoken cue was logged"
+pass "earbud presses and media keys produced the expected ordered sequence while the screen was off"
 
 END_EPOCH=$((START_EPOCH + MINUTES * 60))
 while [ "$(date +%s)" -lt "$END_EPOCH" ]; do sleep 15; done
@@ -112,11 +130,20 @@ session_log > "$OUT/session.log"
 LAST_LOOP_TS="$(grep 'loop index' "$OUT/session.log" | tail -1 | awk '{print int($1)}')"
 [ -n "$LAST_LOOP_TS" ] || fail "no loops logged"
 [ $((END_EPOCH - LAST_LOOP_TS)) -le 30 ] || fail "session stopped looping before the end"
+# Between two plays of one sentence the learner gets a gap as long as the
+# clip, so consecutive loops sit at least two clip lengths apart.
+session_log | grep 'loop index=' | awk '
+  { ts = $1; for (i = 1; i <= NF; i++) { if ($i ~ /^index=/) idx = substr($i, 7); if ($i ~ /^loops=/) n = substr($i, 7); if ($i ~ /^ms=/) ms = substr($i, 4) }
+    if (idx == pidx && n == pn + 1 && ts - pts < 2 * ms / 1000.0) { bad++; print "too close: " $0 }
+    pidx = idx; pn = n; pts = ts }
+  END { exit bad > 0 }' > "$OUT/loop-gaps.txt" || fail "loops came closer than two clip lengths: $(head -1 "$OUT/loop-gaps.txt")"
+pass "loops on one sentence stay at least two clip lengths apart"
 pass "after $MINUTES minutes the screen was still off, the service was foreground, the media session active and loops kept coming ($(count 'loop index') loops)"
 adb logcat -d -v epoch -s flutter > "$OUT/logcat-flutter.txt"
 
 # Progress is saved on the phone: kill the app, start again, expect the resume.
 SAVED="$(grep -E '\] (next|back) index=' "$OUT/session.log" | tail -1 | sed 's/.*index=//')"
+restore_power
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell am force-stop "$PKG"
 adb logcat -c

@@ -145,10 +145,19 @@ class SessionEngine {
     }
     while (live()) {
       final sentence = current;
-      await player.play(pack, sentence);
+      final completed = await player.play(pack, sentence);
       if (!live()) return;
+      if (!completed) {
+        // Replaying after an interruption would sound out of the phone
+        // speaker; wait for the learner to resume instead.
+        _log('interrupted index=$_index');
+        _generation++;
+        _playing = false;
+        _emit();
+        return;
+      }
       _loops++;
-      _log('loop index=$_index loops=$_loops');
+      _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
       await Future<void>.delayed(
         Duration(milliseconds: sentence.durationMs) + shadowGap,

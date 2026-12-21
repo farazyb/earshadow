@@ -17,15 +17,15 @@ A pack whose manifest does not parse is left out of the list.
   "id": "gettysburg-sample",
   "title": "Gettysburg Address, sample",
   "language": "en",
-  "license": "Public domain: text by Abraham Lincoln, 1863; audio synthesized for this project",
+  "license": "Public domain: text by Abraham Lincoln, 1863; reading by Shurtagal for LibriVox, https://archive.org/details/gettysburg_shurtagal_librivox",
   "sentences": [
     {
       "id": "s001",
       "text": "Four score and seven years ago ...",
-      "audio": "clips/001.wav",
-      "durationMs": 6564,
+      "audio": "clips/001.mp3",
+      "durationMs": 9830,
       "words": [
-        { "text": "Four", "startMs": 164, "endMs": 640 }
+        { "text": "Four", "startMs": 150, "endMs": 500 }
       ]
     }
   ]
@@ -37,7 +37,7 @@ A pack whose manifest does not parse is left out of the list.
 | `format` | Must equal `screenless-shadowing-pack/1`. |
 | `id`, `title`, `language`, `license` | Non-empty strings. `id` keys saved progress, so keep it stable. |
 | `sentences` | Non-empty list, played in order. Sentence `id`s are unique. |
-| `audio` | Clip path relative to the pack folder. It may not start with `/` or contain `..`. Any format `just_audio` plays on Android; the sample uses 16-bit mono WAV. |
+| `audio` | Clip path relative to the pack folder. It may not start with `/` or contain `..`. Any format `just_audio` plays on Android; the sample uses 64 kbit/s mono MP3. |
 | `durationMs` | Clip length in milliseconds. |
 | `words` | Spoken words in order. `startMs` and `endMs` are positions in the clip; each word starts at or after the previous one ends and ends inside `durationMs`. |
 
@@ -45,4 +45,4 @@ Word timings are not used by playback yet; later parts (scoring, word lookup) re
 
 ## Sample pack
 
-`assets/packs/gettysburg` holds seven sentences of the Gettysburg Address (public domain). The audio is made by the Windows speech synthesizer with `tool/make_sample_pack.ps1`; its word timings are the synthesizer's word-boundary positions, scaled to fit the clip, so treat them as approximate.
+`assets/packs/gettysburg` holds nine sentences of the Gettysburg Address read by a human, from the LibriVox recording by Shurtagal (public domain). Sentences over 12 seconds are left out. `tool/make_sample_pack.py` cuts the recording into clips and takes word timings from faster-whisper, so they are approximate; it needs ffmpeg and the faster-whisper package. Word timings are not used by playback yet.

@@ -1,515 +1,1006 @@
 {
-    "format":  "screenless-shadowing-pack/1",
-    "id":  "gettysburg-sample",
-    "title":  "Gettysburg Address, sample",
-    "language":  "en",
-    "license":  "Public domain: text by Abraham Lincoln, 1863; audio synthesized for this project",
-    "sentences":  [
-                      {
-                          "id":  "s001",
-                          "text":  "Four score and seven years ago our fathers brought forth on this continent a new nation.",
-                          "audio":  "clips/001.wav",
-                          "durationMs":  6564,
-                          "words":  [
-                                        {
-                                            "text":  "Four",
-                                            "startMs":  144,
-                                            "endMs":  563
-                                        },
-                                        {
-                                            "text":  "score",
-                                            "startMs":  563,
-                                            "endMs":  1060
-                                        },
-                                        {
-                                            "text":  "and",
-                                            "startMs":  1060,
-                                            "endMs":  1309
-                                        },
-                                        {
-                                            "text":  "seven",
-                                            "startMs":  1309,
-                                            "endMs":  1884
-                                        },
-                                        {
-                                            "text":  "years",
-                                            "startMs":  1884,
-                                            "endMs":  2309
-                                        },
-                                        {
-                                            "text":  "ago",
-                                            "startMs":  2309,
-                                            "endMs":  2733
-                                        },
-                                        {
-                                            "text":  "our",
-                                            "startMs":  2733,
-                                            "endMs":  2933
-                                        },
-                                        {
-                                            "text":  "fathers",
-                                            "startMs":  2933,
-                                            "endMs":  3636
-                                        },
-                                        {
-                                            "text":  "brought",
-                                            "startMs":  3636,
-                                            "endMs":  4055
-                                        },
-                                        {
-                                            "text":  "forth",
-                                            "startMs":  4055,
-                                            "endMs":  4504
-                                        },
-                                        {
-                                            "text":  "on",
-                                            "startMs":  4504,
-                                            "endMs":  4729
-                                        },
-                                        {
-                                            "text":  "this",
-                                            "startMs":  4729,
-                                            "endMs":  4983
-                                        },
-                                        {
-                                            "text":  "continent",
-                                            "startMs":  4983,
-                                            "endMs":  5734
-                                        },
-                                        {
-                                            "text":  "a",
-                                            "startMs":  5734,
-                                            "endMs":  5831
-                                        },
-                                        {
-                                            "text":  "new",
-                                            "startMs":  5831,
-                                            "endMs":  6068
-                                        },
-                                        {
-                                            "text":  "nation",
-                                            "startMs":  6068,
-                                            "endMs":  6564
-                                        }
-                                    ]
-                      },
-                      {
-                          "id":  "s002",
-                          "text":  "It is altogether fitting and proper that we should do this.",
-                          "audio":  "clips/002.wav",
-                          "durationMs":  4534,
-                          "words":  [
-                                        {
-                                            "text":  "It",
-                                            "startMs":  157,
-                                            "endMs":  362
-                                        },
-                                        {
-                                            "text":  "is",
-                                            "startMs":  362,
-                                            "endMs":  593
-                                        },
-                                        {
-                                            "text":  "altogether",
-                                            "startMs":  593,
-                                            "endMs":  1570
-                                        },
-                                        {
-                                            "text":  "fitting",
-                                            "startMs":  1570,
-                                            "endMs":  2100
-                                        },
-                                        {
-                                            "text":  "and",
-                                            "startMs":  2100,
-                                            "endMs":  2390
-                                        },
-                                        {
-                                            "text":  "proper",
-                                            "startMs":  2390,
-                                            "endMs":  2991
-                                        },
-                                        {
-                                            "text":  "that",
-                                            "startMs":  2991,
-                                            "endMs":  3282
-                                        },
-                                        {
-                                            "text":  "we",
-                                            "startMs":  3282,
-                                            "endMs":  3513
-                                        },
-                                        {
-                                            "text":  "should",
-                                            "startMs":  3513,
-                                            "endMs":  3883
-                                        },
-                                        {
-                                            "text":  "do",
-                                            "startMs":  3883,
-                                            "endMs":  4146
-                                        },
-                                        {
-                                            "text":  "this",
-                                            "startMs":  4146,
-                                            "endMs":  4534
-                                        }
-                                    ]
-                      },
-                      {
-                          "id":  "s003",
-                          "text":  "The world will little note nor long remember what we say here.",
-                          "audio":  "clips/003.wav",
-                          "durationMs":  4724,
-                          "words":  [
-                                        {
-                                            "text":  "The",
-                                            "startMs":  153,
-                                            "endMs":  327
-                                        },
-                                        {
-                                            "text":  "world",
-                                            "startMs":  327,
-                                            "endMs":  856
-                                        },
-                                        {
-                                            "text":  "will",
-                                            "startMs":  856,
-                                            "endMs":  1127
-                                        },
-                                        {
-                                            "text":  "little",
-                                            "startMs":  1127,
-                                            "endMs":  1559
-                                        },
-                                        {
-                                            "text":  "note",
-                                            "startMs":  1559,
-                                            "endMs":  1945
-                                        },
-                                        {
-                                            "text":  "nor",
-                                            "startMs":  1945,
-                                            "endMs":  2306
-                                        },
-                                        {
-                                            "text":  "long",
-                                            "startMs":  2306,
-                                            "endMs":  2732
-                                        },
-                                        {
-                                            "text":  "remember",
-                                            "startMs":  2732,
-                                            "endMs":  3389
-                                        },
-                                        {
-                                            "text":  "what",
-                                            "startMs":  3389,
-                                            "endMs":  3699
-                                        },
-                                        {
-                                            "text":  "we",
-                                            "startMs":  3699,
-                                            "endMs":  3924
-                                        },
-                                        {
-                                            "text":  "say",
-                                            "startMs":  3924,
-                                            "endMs":  4343
-                                        },
-                                        {
-                                            "text":  "here",
-                                            "startMs":  4343,
-                                            "endMs":  4724
-                                        }
-                                    ]
-                      },
-                      {
-                          "id":  "s004",
-                          "text":  "It is for us the living to be dedicated to the unfinished work.",
-                          "audio":  "clips/004.wav",
-                          "durationMs":  4894,
-                          "words":  [
-                                        {
-                                            "text":  "It",
-                                            "startMs":  155,
-                                            "endMs":  352
-                                        },
-                                        {
-                                            "text":  "is",
-                                            "startMs":  352,
-                                            "endMs":  580
-                                        },
-                                        {
-                                            "text":  "for",
-                                            "startMs":  580,
-                                            "endMs":  894
-                                        },
-                                        {
-                                            "text":  "us",
-                                            "startMs":  894,
-                                            "endMs":  1226
-                                        },
-                                        {
-                                            "text":  "the",
-                                            "startMs":  1226,
-                                            "endMs":  1389
-                                        },
-                                        {
-                                            "text":  "living",
-                                            "startMs":  1389,
-                                            "endMs":  1892
-                                        },
-                                        {
-                                            "text":  "to",
-                                            "startMs":  1892,
-                                            "endMs":  2062
-                                        },
-                                        {
-                                            "text":  "be",
-                                            "startMs":  2062,
-                                            "endMs":  2316
-                                        },
-                                        {
-                                            "text":  "dedicated",
-                                            "startMs":  2316,
-                                            "endMs":  3204
-                                        },
-                                        {
-                                            "text":  "to",
-                                            "startMs":  3204,
-                                            "endMs":  3393
-                                        },
-                                        {
-                                            "text":  "the",
-                                            "startMs":  3393,
-                                            "endMs":  3603
-                                        },
-                                        {
-                                            "text":  "unfinished",
-                                            "startMs":  3603,
-                                            "endMs":  4510
-                                        },
-                                        {
-                                            "text":  "work",
-                                            "startMs":  4510,
-                                            "endMs":  4894
-                                        }
-                                    ]
-                      },
-                      {
-                          "id":  "s005",
-                          "text":  "We here highly resolve that these dead shall not have died in vain.",
-                          "audio":  "clips/005.wav",
-                          "durationMs":  5104,
-                          "words":  [
-                                        {
-                                            "text":  "We",
-                                            "startMs":  153,
-                                            "endMs":  377
-                                        },
-                                        {
-                                            "text":  "here",
-                                            "startMs":  377,
-                                            "endMs":  699
-                                        },
-                                        {
-                                            "text":  "highly",
-                                            "startMs":  699,
-                                            "endMs":  1264
-                                        },
-                                        {
-                                            "text":  "resolve",
-                                            "startMs":  1264,
-                                            "endMs":  1957
-                                        },
-                                        {
-                                            "text":  "that",
-                                            "startMs":  1957,
-                                            "endMs":  2240
-                                        },
-                                        {
-                                            "text":  "these",
-                                            "startMs":  2240,
-                                            "endMs":  2631
-                                        },
-                                        {
-                                            "text":  "dead",
-                                            "startMs":  2631,
-                                            "endMs":  3030
-                                        },
-                                        {
-                                            "text":  "shall",
-                                            "startMs":  3030,
-                                            "endMs":  3453
-                                        },
-                                        {
-                                            "text":  "not",
-                                            "startMs":  3453,
-                                            "endMs":  3768
-                                        },
-                                        {
-                                            "text":  "have",
-                                            "startMs":  3768,
-                                            "endMs":  4031
-                                        },
-                                        {
-                                            "text":  "died",
-                                            "startMs":  4031,
-                                            "endMs":  4487
-                                        },
-                                        {
-                                            "text":  "in",
-                                            "startMs":  4487,
-                                            "endMs":  4724
-                                        },
-                                        {
-                                            "text":  "vain",
-                                            "startMs":  4724,
-                                            "endMs":  5104
-                                        }
-                                    ]
-                      },
-                      {
-                          "id":  "s006",
-                          "text":  "This nation shall have a new birth of freedom.",
-                          "audio":  "clips/006.wav",
-                          "durationMs":  3759,
-                          "words":  [
-                                        {
-                                            "text":  "This",
-                                            "startMs":  164,
-                                            "endMs":  571
-                                        },
-                                        {
-                                            "text":  "nation",
-                                            "startMs":  571,
-                                            "endMs":  1225
-                                        },
-                                        {
-                                            "text":  "shall",
-                                            "startMs":  1225,
-                                            "endMs":  1707
-                                        },
-                                        {
-                                            "text":  "have",
-                                            "startMs":  1707,
-                                            "endMs":  2024
-                                        },
-                                        {
-                                            "text":  "a",
-                                            "startMs":  2024,
-                                            "endMs":  2135
-                                        },
-                                        {
-                                            "text":  "new",
-                                            "startMs":  2135,
-                                            "endMs":  2445
-                                        },
-                                        {
-                                            "text":  "birth",
-                                            "startMs":  2445,
-                                            "endMs":  2913
-                                        },
-                                        {
-                                            "text":  "of",
-                                            "startMs":  2913,
-                                            "endMs":  3085
-                                        },
-                                        {
-                                            "text":  "freedom",
-                                            "startMs":  3085,
-                                            "endMs":  3759
-                                        }
-                                    ]
-                      },
-                      {
-                          "id":  "s007",
-                          "text":  "Government of the people, by the people, for the people, shall not perish from the earth.",
-                          "audio":  "clips/007.wav",
-                          "durationMs":  7733,
-                          "words":  [
-                                        {
-                                            "text":  "Government",
-                                            "startMs":  138,
-                                            "endMs":  864
-                                        },
-                                        {
-                                            "text":  "of",
-                                            "startMs":  864,
-                                            "endMs":  1015
-                                        },
-                                        {
-                                            "text":  "the",
-                                            "startMs":  1015,
-                                            "endMs":  1149
-                                        },
-                                        {
-                                            "text":  "people",
-                                            "startMs":  1149,
-                                            "endMs":  2380
-                                        },
-                                        {
-                                            "text":  "by",
-                                            "startMs":  2380,
-                                            "endMs":  2642
-                                        },
-                                        {
-                                            "text":  "the",
-                                            "startMs":  2642,
-                                            "endMs":  2775
-                                        },
-                                        {
-                                            "text":  "people",
-                                            "startMs":  2775,
-                                            "endMs":  4007
-                                        },
-                                        {
-                                            "text":  "for",
-                                            "startMs":  4007,
-                                            "endMs":  4285
-                                        },
-                                        {
-                                            "text":  "the",
-                                            "startMs":  4285,
-                                            "endMs":  4413
-                                        },
-                                        {
-                                            "text":  "people",
-                                            "startMs":  4413,
-                                            "endMs":  5644
-                                        },
-                                        {
-                                            "text":  "shall",
-                                            "startMs":  5644,
-                                            "endMs":  6027
-                                        },
-                                        {
-                                            "text":  "not",
-                                            "startMs":  6027,
-                                            "endMs":  6329
-                                        },
-                                        {
-                                            "text":  "perish",
-                                            "startMs":  6329,
-                                            "endMs":  6869
-                                        },
-                                        {
-                                            "text":  "from",
-                                            "startMs":  6869,
-                                            "endMs":  7148
-                                        },
-                                        {
-                                            "text":  "the",
-                                            "startMs":  7148,
-                                            "endMs":  7317
-                                        },
-                                        {
-                                            "text":  "earth",
-                                            "startMs":  7317,
-                                            "endMs":  7733
-                                        }
-                                    ]
-                      }
-                  ]
+  "format": "screenless-shadowing-pack/1",
+  "id": "gettysburg-sample",
+  "title": "Gettysburg Address, sample",
+  "language": "en",
+  "license": "Public domain: text by Abraham Lincoln, 1863; reading by Shurtagal for LibriVox, https://archive.org/details/gettysburg_shurtagal_librivox",
+  "sentences": [
+    {
+      "id": "s001",
+      "text": "Four score and seven years ago our fathers brought forth on this continent a new nation conceived in liberty and dedicated to the proposition that all men are created equal.",
+      "audio": "clips/001.mp3",
+      "durationMs": 9830,
+      "words": [
+        {
+          "text": "Four",
+          "startMs": 150,
+          "endMs": 500
+        },
+        {
+          "text": "score",
+          "startMs": 500,
+          "endMs": 920
+        },
+        {
+          "text": "and",
+          "startMs": 920,
+          "endMs": 1200
+        },
+        {
+          "text": "seven",
+          "startMs": 1200,
+          "endMs": 1480
+        },
+        {
+          "text": "years",
+          "startMs": 1480,
+          "endMs": 1720
+        },
+        {
+          "text": "ago",
+          "startMs": 1720,
+          "endMs": 2040
+        },
+        {
+          "text": "our",
+          "startMs": 2040,
+          "endMs": 2440
+        },
+        {
+          "text": "fathers",
+          "startMs": 2440,
+          "endMs": 2820
+        },
+        {
+          "text": "brought",
+          "startMs": 2820,
+          "endMs": 3140
+        },
+        {
+          "text": "forth",
+          "startMs": 3140,
+          "endMs": 3440
+        },
+        {
+          "text": "on",
+          "startMs": 3440,
+          "endMs": 3680
+        },
+        {
+          "text": "this",
+          "startMs": 3680,
+          "endMs": 3880
+        },
+        {
+          "text": "continent",
+          "startMs": 3880,
+          "endMs": 4200
+        },
+        {
+          "text": "a",
+          "startMs": 4200,
+          "endMs": 4580
+        },
+        {
+          "text": "new",
+          "startMs": 4580,
+          "endMs": 4740
+        },
+        {
+          "text": "nation",
+          "startMs": 4740,
+          "endMs": 5160
+        },
+        {
+          "text": "conceived",
+          "startMs": 5160,
+          "endMs": 5660
+        },
+        {
+          "text": "in",
+          "startMs": 5660,
+          "endMs": 5920
+        },
+        {
+          "text": "liberty",
+          "startMs": 5920,
+          "endMs": 6300
+        },
+        {
+          "text": "and",
+          "startMs": 6300,
+          "endMs": 6900
+        },
+        {
+          "text": "dedicated",
+          "startMs": 6900,
+          "endMs": 7120
+        },
+        {
+          "text": "to",
+          "startMs": 7120,
+          "endMs": 7460
+        },
+        {
+          "text": "the",
+          "startMs": 7460,
+          "endMs": 7600
+        },
+        {
+          "text": "proposition",
+          "startMs": 7600,
+          "endMs": 8020
+        },
+        {
+          "text": "that",
+          "startMs": 8020,
+          "endMs": 8320
+        },
+        {
+          "text": "all",
+          "startMs": 8320,
+          "endMs": 8480
+        },
+        {
+          "text": "men",
+          "startMs": 8480,
+          "endMs": 8680
+        },
+        {
+          "text": "are",
+          "startMs": 8680,
+          "endMs": 8840
+        },
+        {
+          "text": "created",
+          "startMs": 8840,
+          "endMs": 9100
+        },
+        {
+          "text": "equal.",
+          "startMs": 9100,
+          "endMs": 9540
+        }
+      ]
+    },
+    {
+      "id": "s002",
+      "text": "Now we are engaged in a great civil war, testing whether that nation or any nation so conceived and so dedicated can long endure.",
+      "audio": "clips/002.mp3",
+      "durationMs": 8260,
+      "words": [
+        {
+          "text": "Now",
+          "startMs": 150,
+          "endMs": 450
+        },
+        {
+          "text": "we",
+          "startMs": 450,
+          "endMs": 630
+        },
+        {
+          "text": "are",
+          "startMs": 630,
+          "endMs": 710
+        },
+        {
+          "text": "engaged",
+          "startMs": 710,
+          "endMs": 1110
+        },
+        {
+          "text": "in",
+          "startMs": 1110,
+          "endMs": 1370
+        },
+        {
+          "text": "a",
+          "startMs": 1370,
+          "endMs": 1490
+        },
+        {
+          "text": "great",
+          "startMs": 1490,
+          "endMs": 1610
+        },
+        {
+          "text": "civil",
+          "startMs": 1610,
+          "endMs": 1850
+        },
+        {
+          "text": "war,",
+          "startMs": 1850,
+          "endMs": 2250
+        },
+        {
+          "text": "testing",
+          "startMs": 2390,
+          "endMs": 2610
+        },
+        {
+          "text": "whether",
+          "startMs": 2610,
+          "endMs": 2810
+        },
+        {
+          "text": "that",
+          "startMs": 2810,
+          "endMs": 3190
+        },
+        {
+          "text": "nation",
+          "startMs": 3190,
+          "endMs": 3610
+        },
+        {
+          "text": "or",
+          "startMs": 3610,
+          "endMs": 4150
+        },
+        {
+          "text": "any",
+          "startMs": 4150,
+          "endMs": 4410
+        },
+        {
+          "text": "nation",
+          "startMs": 4410,
+          "endMs": 4810
+        },
+        {
+          "text": "so",
+          "startMs": 4810,
+          "endMs": 5170
+        },
+        {
+          "text": "conceived",
+          "startMs": 5170,
+          "endMs": 5690
+        },
+        {
+          "text": "and",
+          "startMs": 5690,
+          "endMs": 6010
+        },
+        {
+          "text": "so",
+          "startMs": 6010,
+          "endMs": 6270
+        },
+        {
+          "text": "dedicated",
+          "startMs": 6270,
+          "endMs": 6790
+        },
+        {
+          "text": "can",
+          "startMs": 6790,
+          "endMs": 7430
+        },
+        {
+          "text": "long",
+          "startMs": 7430,
+          "endMs": 7670
+        },
+        {
+          "text": "endure.",
+          "startMs": 7670,
+          "endMs": 8010
+        }
+      ]
+    },
+    {
+      "id": "s003",
+      "text": "We are met on a great battlefield of that war.",
+      "audio": "clips/003.mp3",
+      "durationMs": 2470,
+      "words": [
+        {
+          "text": "We",
+          "startMs": 150,
+          "endMs": 310
+        },
+        {
+          "text": "are",
+          "startMs": 310,
+          "endMs": 410
+        },
+        {
+          "text": "met",
+          "startMs": 410,
+          "endMs": 590
+        },
+        {
+          "text": "on",
+          "startMs": 590,
+          "endMs": 810
+        },
+        {
+          "text": "a",
+          "startMs": 810,
+          "endMs": 950
+        },
+        {
+          "text": "great",
+          "startMs": 950,
+          "endMs": 1090
+        },
+        {
+          "text": "battlefield",
+          "startMs": 1090,
+          "endMs": 1570
+        },
+        {
+          "text": "of",
+          "startMs": 1570,
+          "endMs": 1810
+        },
+        {
+          "text": "that",
+          "startMs": 1810,
+          "endMs": 1970
+        },
+        {
+          "text": "war.",
+          "startMs": 1970,
+          "endMs": 2270
+        }
+      ]
+    },
+    {
+      "id": "s004",
+      "text": "We have come to dedicate a portion of that field as a final resting place for those who here gave their lives that that nation might live.",
+      "audio": "clips/004.mp3",
+      "durationMs": 7820,
+      "words": [
+        {
+          "text": "We",
+          "startMs": 150,
+          "endMs": 310
+        },
+        {
+          "text": "have",
+          "startMs": 310,
+          "endMs": 410
+        },
+        {
+          "text": "come",
+          "startMs": 410,
+          "endMs": 590
+        },
+        {
+          "text": "to",
+          "startMs": 590,
+          "endMs": 770
+        },
+        {
+          "text": "dedicate",
+          "startMs": 770,
+          "endMs": 1170
+        },
+        {
+          "text": "a",
+          "startMs": 1170,
+          "endMs": 1370
+        },
+        {
+          "text": "portion",
+          "startMs": 1370,
+          "endMs": 1530
+        },
+        {
+          "text": "of",
+          "startMs": 1530,
+          "endMs": 1830
+        },
+        {
+          "text": "that",
+          "startMs": 1830,
+          "endMs": 1970
+        },
+        {
+          "text": "field",
+          "startMs": 1970,
+          "endMs": 2230
+        },
+        {
+          "text": "as",
+          "startMs": 2230,
+          "endMs": 2930
+        },
+        {
+          "text": "a",
+          "startMs": 2930,
+          "endMs": 3070
+        },
+        {
+          "text": "final",
+          "startMs": 3070,
+          "endMs": 3310
+        },
+        {
+          "text": "resting",
+          "startMs": 3310,
+          "endMs": 3630
+        },
+        {
+          "text": "place",
+          "startMs": 3630,
+          "endMs": 3990
+        },
+        {
+          "text": "for",
+          "startMs": 3990,
+          "endMs": 4270
+        },
+        {
+          "text": "those",
+          "startMs": 4270,
+          "endMs": 4490
+        },
+        {
+          "text": "who",
+          "startMs": 4490,
+          "endMs": 4870
+        },
+        {
+          "text": "here",
+          "startMs": 4870,
+          "endMs": 5130
+        },
+        {
+          "text": "gave",
+          "startMs": 5130,
+          "endMs": 5330
+        },
+        {
+          "text": "their",
+          "startMs": 5330,
+          "endMs": 5570
+        },
+        {
+          "text": "lives",
+          "startMs": 5570,
+          "endMs": 5950
+        },
+        {
+          "text": "that",
+          "startMs": 5950,
+          "endMs": 6330
+        },
+        {
+          "text": "that",
+          "startMs": 6330,
+          "endMs": 6610
+        },
+        {
+          "text": "nation",
+          "startMs": 6610,
+          "endMs": 6950
+        },
+        {
+          "text": "might",
+          "startMs": 6950,
+          "endMs": 7210
+        },
+        {
+          "text": "live.",
+          "startMs": 7210,
+          "endMs": 7550
+        }
+      ]
+    },
+    {
+      "id": "s005",
+      "text": "It is altogether fitting and proper that we should do this.",
+      "audio": "clips/005.mp3",
+      "durationMs": 3000,
+      "words": [
+        {
+          "text": "It",
+          "startMs": 150,
+          "endMs": 370
+        },
+        {
+          "text": "is",
+          "startMs": 370,
+          "endMs": 510
+        },
+        {
+          "text": "altogether",
+          "startMs": 510,
+          "endMs": 890
+        },
+        {
+          "text": "fitting",
+          "startMs": 890,
+          "endMs": 1330
+        },
+        {
+          "text": "and",
+          "startMs": 1330,
+          "endMs": 1550
+        },
+        {
+          "text": "proper",
+          "startMs": 1550,
+          "endMs": 1790
+        },
+        {
+          "text": "that",
+          "startMs": 1790,
+          "endMs": 2010
+        },
+        {
+          "text": "we",
+          "startMs": 2010,
+          "endMs": 2170
+        },
+        {
+          "text": "should",
+          "startMs": 2170,
+          "endMs": 2310
+        },
+        {
+          "text": "do",
+          "startMs": 2310,
+          "endMs": 2530
+        },
+        {
+          "text": "this.",
+          "startMs": 2530,
+          "endMs": 2790
+        }
+      ]
+    },
+    {
+      "id": "s006",
+      "text": "But in a larger sense we cannot dedicate, we cannot consecrate, we cannot hallow this ground.",
+      "audio": "clips/006.mp3",
+      "durationMs": 5180,
+      "words": [
+        {
+          "text": "But",
+          "startMs": 150,
+          "endMs": 370
+        },
+        {
+          "text": "in",
+          "startMs": 370,
+          "endMs": 510
+        },
+        {
+          "text": "a",
+          "startMs": 510,
+          "endMs": 650
+        },
+        {
+          "text": "larger",
+          "startMs": 650,
+          "endMs": 810
+        },
+        {
+          "text": "sense",
+          "startMs": 810,
+          "endMs": 1170
+        },
+        {
+          "text": "we",
+          "startMs": 1170,
+          "endMs": 1470
+        },
+        {
+          "text": "cannot",
+          "startMs": 1470,
+          "endMs": 1730
+        },
+        {
+          "text": "dedicate,",
+          "startMs": 1730,
+          "endMs": 2250
+        },
+        {
+          "text": "we",
+          "startMs": 2450,
+          "endMs": 2530
+        },
+        {
+          "text": "cannot",
+          "startMs": 2530,
+          "endMs": 2810
+        },
+        {
+          "text": "consecrate,",
+          "startMs": 2810,
+          "endMs": 3430
+        },
+        {
+          "text": "we",
+          "startMs": 3610,
+          "endMs": 3710
+        },
+        {
+          "text": "cannot",
+          "startMs": 3710,
+          "endMs": 4010
+        },
+        {
+          "text": "hallow",
+          "startMs": 4010,
+          "endMs": 4390
+        },
+        {
+          "text": "this",
+          "startMs": 4390,
+          "endMs": 4610
+        },
+        {
+          "text": "ground.",
+          "startMs": 4610,
+          "endMs": 4950
+        }
+      ]
+    },
+    {
+      "id": "s007",
+      "text": "The brave men living and dead who struggled here have consecrated far above our poor power to add or detract.",
+      "audio": "clips/007.mp3",
+      "durationMs": 6330,
+      "words": [
+        {
+          "text": "The",
+          "startMs": 150,
+          "endMs": 350
+        },
+        {
+          "text": "brave",
+          "startMs": 350,
+          "endMs": 570
+        },
+        {
+          "text": "men",
+          "startMs": 570,
+          "endMs": 890
+        },
+        {
+          "text": "living",
+          "startMs": 890,
+          "endMs": 1210
+        },
+        {
+          "text": "and",
+          "startMs": 1210,
+          "endMs": 1450
+        },
+        {
+          "text": "dead",
+          "startMs": 1450,
+          "endMs": 1650
+        },
+        {
+          "text": "who",
+          "startMs": 1650,
+          "endMs": 1870
+        },
+        {
+          "text": "struggled",
+          "startMs": 1870,
+          "endMs": 2210
+        },
+        {
+          "text": "here",
+          "startMs": 2210,
+          "endMs": 2610
+        },
+        {
+          "text": "have",
+          "startMs": 2610,
+          "endMs": 3070
+        },
+        {
+          "text": "consecrated",
+          "startMs": 3070,
+          "endMs": 3670
+        },
+        {
+          "text": "far",
+          "startMs": 3670,
+          "endMs": 4070
+        },
+        {
+          "text": "above",
+          "startMs": 4070,
+          "endMs": 4290
+        },
+        {
+          "text": "our",
+          "startMs": 4290,
+          "endMs": 4610
+        },
+        {
+          "text": "poor",
+          "startMs": 4610,
+          "endMs": 4910
+        },
+        {
+          "text": "power",
+          "startMs": 4910,
+          "endMs": 5250
+        },
+        {
+          "text": "to",
+          "startMs": 5250,
+          "endMs": 5470
+        },
+        {
+          "text": "add",
+          "startMs": 5470,
+          "endMs": 5730
+        },
+        {
+          "text": "or",
+          "startMs": 5730,
+          "endMs": 5930
+        },
+        {
+          "text": "detract.",
+          "startMs": 5930,
+          "endMs": 6330
+        }
+      ]
+    },
+    {
+      "id": "s008",
+      "text": "The world will little note nor long remember what we say here, but it can never forget what they did here.",
+      "audio": "clips/008.mp3",
+      "durationMs": 6170,
+      "words": [
+        {
+          "text": "The",
+          "startMs": 0,
+          "endMs": 760
+        },
+        {
+          "text": "world",
+          "startMs": 760,
+          "endMs": 1000
+        },
+        {
+          "text": "will",
+          "startMs": 1000,
+          "endMs": 1260
+        },
+        {
+          "text": "little",
+          "startMs": 1260,
+          "endMs": 1460
+        },
+        {
+          "text": "note",
+          "startMs": 1460,
+          "endMs": 1820
+        },
+        {
+          "text": "nor",
+          "startMs": 1820,
+          "endMs": 2060
+        },
+        {
+          "text": "long",
+          "startMs": 2060,
+          "endMs": 2320
+        },
+        {
+          "text": "remember",
+          "startMs": 2320,
+          "endMs": 2680
+        },
+        {
+          "text": "what",
+          "startMs": 2680,
+          "endMs": 2880
+        },
+        {
+          "text": "we",
+          "startMs": 2880,
+          "endMs": 3060
+        },
+        {
+          "text": "say",
+          "startMs": 3060,
+          "endMs": 3280
+        },
+        {
+          "text": "here,",
+          "startMs": 3280,
+          "endMs": 3580
+        },
+        {
+          "text": "but",
+          "startMs": 3780,
+          "endMs": 4140
+        },
+        {
+          "text": "it",
+          "startMs": 4140,
+          "endMs": 4280
+        },
+        {
+          "text": "can",
+          "startMs": 4280,
+          "endMs": 4400
+        },
+        {
+          "text": "never",
+          "startMs": 4400,
+          "endMs": 4660
+        },
+        {
+          "text": "forget",
+          "startMs": 4660,
+          "endMs": 5040
+        },
+        {
+          "text": "what",
+          "startMs": 5040,
+          "endMs": 5280
+        },
+        {
+          "text": "they",
+          "startMs": 5280,
+          "endMs": 5460
+        },
+        {
+          "text": "did",
+          "startMs": 5460,
+          "endMs": 5660
+        },
+        {
+          "text": "here.",
+          "startMs": 5660,
+          "endMs": 6000
+        }
+      ]
+    },
+    {
+      "id": "s009",
+      "text": "It is for us the living rather to be dedicated here to this unfinished work which they who fought here have thus far so nobly advanced.",
+      "audio": "clips/009.mp3",
+      "durationMs": 8090,
+      "words": [
+        {
+          "text": "It",
+          "startMs": 150,
+          "endMs": 390
+        },
+        {
+          "text": "is",
+          "startMs": 390,
+          "endMs": 530
+        },
+        {
+          "text": "for",
+          "startMs": 530,
+          "endMs": 730
+        },
+        {
+          "text": "us",
+          "startMs": 730,
+          "endMs": 930
+        },
+        {
+          "text": "the",
+          "startMs": 930,
+          "endMs": 1150
+        },
+        {
+          "text": "living",
+          "startMs": 1150,
+          "endMs": 1390
+        },
+        {
+          "text": "rather",
+          "startMs": 1390,
+          "endMs": 1710
+        },
+        {
+          "text": "to",
+          "startMs": 1710,
+          "endMs": 2070
+        },
+        {
+          "text": "be",
+          "startMs": 2070,
+          "endMs": 2250
+        },
+        {
+          "text": "dedicated",
+          "startMs": 2250,
+          "endMs": 2590
+        },
+        {
+          "text": "here",
+          "startMs": 2590,
+          "endMs": 2990
+        },
+        {
+          "text": "to",
+          "startMs": 2990,
+          "endMs": 3190
+        },
+        {
+          "text": "this",
+          "startMs": 3190,
+          "endMs": 3350
+        },
+        {
+          "text": "unfinished",
+          "startMs": 3350,
+          "endMs": 3810
+        },
+        {
+          "text": "work",
+          "startMs": 3810,
+          "endMs": 4270
+        },
+        {
+          "text": "which",
+          "startMs": 4270,
+          "endMs": 4670
+        },
+        {
+          "text": "they",
+          "startMs": 4670,
+          "endMs": 5010
+        },
+        {
+          "text": "who",
+          "startMs": 5010,
+          "endMs": 5310
+        },
+        {
+          "text": "fought",
+          "startMs": 5310,
+          "endMs": 5630
+        },
+        {
+          "text": "here",
+          "startMs": 5630,
+          "endMs": 5950
+        },
+        {
+          "text": "have",
+          "startMs": 5950,
+          "endMs": 6190
+        },
+        {
+          "text": "thus",
+          "startMs": 6190,
+          "endMs": 6410
+        },
+        {
+          "text": "far",
+          "startMs": 6410,
+          "endMs": 6690
+        },
+        {
+          "text": "so",
+          "startMs": 6690,
+          "endMs": 6950
+        },
+        {
+          "text": "nobly",
+          "startMs": 6950,
+          "endMs": 7350
+        },
+        {
+          "text": "advanced.",
+          "startMs": 7350,
+          "endMs": 7810
+        }
+      ]
+    }
+  ]
 }
