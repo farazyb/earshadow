@@ -14,12 +14,20 @@ class SetupScreen extends StatefulWidget {
     required this.start,
     required this.stop,
     required this.lastPackId,
+    this.openLibrary,
+    this.packsChanged,
   });
 
   final Future<List<Pack>> Function() loadPacks;
   final Future<void> Function(Pack) start;
   final Future<void> Function() stop;
   final Future<String?> Function() lastPackId;
+
+  /// Opens the library and server screen; the button is left out when null.
+  final VoidCallback? openLibrary;
+
+  /// Fires when a pack was downloaded, so the list reloads.
+  final Listenable? packsChanged;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -34,7 +42,14 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   void initState() {
     super.initState();
+    widget.packsChanged?.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.packsChanged?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -136,6 +151,13 @@ class _SetupScreenState extends State<SetupScreen> {
                     'three press back.',
                   ),
                 ),
+              if (widget.openLibrary != null && !_running) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: widget.openLibrary,
+                  child: const Text('Library and server'),
+                ),
+              ],
               const SizedBox(height: 16),
               SizedBox(
                 height: 96,

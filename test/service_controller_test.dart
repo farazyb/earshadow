@@ -1,0 +1,136 @@
+// Intent: the captain's ask for the phone side of the processing service, "share-to-app
+// for files and a library list read aloud", with packs "that the phone downloads for
+// offline practice". Also the access limit: the phone says aloud when the server
+// refuses it.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:screenless_shadowing/pack/pack.dart';
+import 'package:screenless_shadowing/service/service_client.dart';
+import 'package:screenless_shadowing/service/service_controller.dart';
+
+import 'support/fake_service.dart';
+
+void main() {
+  late FakeService service;
+  late Directory root;
+  late InstantSpeaker speaker;
+  var installed = 0;
+
+  ServiceController controller({String token = testToken, Uri? url}) =>
+      ServiceController(
+        client: ServiceClient(url ?? service.url, token),
+        speaker: speaker,
+        packsRoot: () async => root,
+        pollEvery: const Duration(milliseconds: 10),
+        onPackInstalled: () => installed++,
+      );
+
+  setUp(() async {
+    service = await FakeService.start();
+    root = await Directory.systemTemp.createTemp('packs');
+    speaker = InstantSpeaker();
+    installed = 0;
+  });
+
+  tearDown(() async {
+    await service.stop();
+    await root.delete(recursive: true);
+  });
+
+  test('reads the library aloud in order with minutes and what is done', () async {
+    await controller().readLibraryAloud();
+
+    expect(
+      speaker.spoken.single,
+      'The library has 2 recordings. '
+      '1: Declaration of Independence, about 10 minutes. '
+      '2: Gettysburg Address, about 2 minutes, already on the server.',
+    );
+  });
+
+  test('a shared file is uploaded, processed, downloaded and announced', () async {
+    final shared = File('assets/packs/gettysburg/clips/003.mp3');
+
+    await controller().processSharedFile(shared);
+
+    expect(service.uploads.single.filename, '003.mp3');
+    expect(service.uploads.single.title, '003');
+    expect(service.uploads.single.bytes, greaterThan(await shared.length()));
+    expect(speaker.spoken.first, startsWith('Processing 003 has started'));
+    expect(speaker.spoken.last, '003 is ready. Start a session to practise it.');
+    expect(installed, 1);
+
+    // The downloaded folder is a pack the app's own parser accepts.
+    final dir = Directory('${root.path}/gettysburg-sample');
+    final json = jsonDecode(await File('${dir.path}/manifest.json').readAsString());
+    final pack = Pack.fromJson(
+      json as Map<String, dynamic>,
+      PackLocation.directory(dir.path.replaceAll('\\', '/')),
+    );
+    expect(pack.sentences, hasLength(9));
+    for (final s in pack.sentences) {
+      expect(await File('${dir.path}/${s.audio}').exists(), isTrue, reason: s.id);
+    }
+  });
+
+  test('a library item is processed and downloaded', () async {
+    const item = LibraryItem(
+        id: 'declaration', title: 'Declaration of Independence', minutes: 10, packId: null);
+
+    await controller().processLibraryItem(item);
+
+    expect(speaker.spoken.last,
+        'Declaration of Independence is ready. Start a session to practise it.');
+    expect(await File('${root.path}/gettysburg-sample/manifest.json').exists(), isTrue);
+  });
+
+  test('a failed job is spoken with the service reason and installs nothing', () async {
+    service.jobSteps = [
+      {'state': 'failed', 'message': 'the file has no audio track'},
+    ];
+
+    await controller().processSharedFile(File('assets/packs/gettysburg/clips/003.mp3'));
+
+    expect(speaker.spoken.last, 'Processing 003 failed: the file has no audio track.');
+    expect(installed, 0);
+    expect(root.listSync(), isEmpty);
+  });
+
+  test('a download that breaks halfway leaves no pack folder behind', () async {
+    service.missingClips.add('005.mp3');
+
+    await controller().processSharedFile(File('assets/packs/gettysburg/clips/003.mp3'));
+
+    expect(speaker.spoken.last, 'The server answered 404.');
+    expect(root.listSync(), isEmpty);
+  });
+
+  test('says so aloud when the server rejects the token', () async {
+    await controller(token: 'wrong').readLibraryAloud();
+
+    expect(speaker.spoken.single,
+        'The server did not accept the access token. Check the server address in settings.');
+  });
+
+  test('says so aloud when the server cannot be reached', () async {
+    final dead = await FakeService.start();
+    final url = dead.url;
+    await dead.stop();
+
+    await controller(url: url).processSharedFile(
+        File('assets/packs/gettysburg/clips/003.mp3'));
+
+    expect(speaker.spoken.single, 'Could not reach the server.');
+  });
+
+  test('syncing downloads packs the phone lacks and skips ones it has', () async {
+    await controller().syncPacks();
+    expect(speaker.spoken.last, 'Downloaded 1 new pack.');
+
+    await controller().syncPacks();
+    expect(speaker.spoken.last, 'Your phone already has every pack.');
+    expect(installed, 1);
+  });
+}
