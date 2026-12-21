@@ -20,6 +20,10 @@ class JustAudioClipPlayer implements ClipPlayer {
     // leaves playing true after a clip ends, so the next clip would start by
     // itself while play() returned at once. Pausing here resets that. When
     // audio focus is refused play() never returns, hence the timeout.
+    // An interrupted clip (call, other app, unplugged earbuds) is stopped, not
+    // paused: playing is already false then, so pause() would return early and
+    // leave just_audio's resume-when-the-interruption-ends flag set, and the
+    // clip would restart by itself while the session shows paused.
     var timedOut = false;
     await _player.play().timeout(
           Duration(milliseconds: sentence.durationMs) +
@@ -28,7 +32,11 @@ class JustAudioClipPlayer implements ClipPlayer {
         );
     final completed =
         !timedOut && _player.processingState == ProcessingState.completed;
-    await _player.pause();
+    if (completed) {
+      await _player.pause();
+    } else {
+      await _player.stop();
+    }
     return completed;
   }
 
