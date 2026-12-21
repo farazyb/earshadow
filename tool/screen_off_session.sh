@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Screen-off practice session on a running Android emulator or device.
+#
+#   tool/screen_off_session.sh [minutes] [evidence-dir]
+#
+# Installs the debug APK, starts a session from the setup screen, turns the
+# screen off, sends earbud presses (1 = repeat, 2 = next, 3 = back), lets the
+# session run for the given minutes (default 10), then checks that the screen
+# stayed off, the foreground service and media session are alive and the
+# session kept looping. Exits non-zero on any failed check.
+set -euo pipefail
+export MSYS_NO_PATHCONV=1
+
+MINUTES="${1:-10}"
+OUT="${2:-build/screen_off_session}"
+PKG=app.shadowing.screenless_shadowing
+APK=build/app/outputs/flutter-apk/app-debug.apk
+mkdir -p "$OUT"
+
+fail() { echo "FAIL: $*" | tee -a "$OUT/result.txt"; exit 1; }
+pass() { echo "PASS: $*" | tee -a "$OUT/result.txt"; }
+session_log() { adb logcat -d -v epoch -s flutter | grep '\[session\]' || true; }
+count() { session_log | grep -c "$1" || true; }
+
+: > "$OUT/result.txt"
+adb get-state >/dev/null || fail "no device"
+adb install -r "$APK" >/dev/null
+adb shell pm clear "$PKG" >/dev/null
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+adb shell input keyevent KEYCODE_WAKEUP
+adb logcat -c
+
+adb shell am start -n "$PKG/.MainActivity" >/dev/null
+
+# Find the button by its spoken label, as TalkBack would. The Start button
+# stays disabled until the pack list has loaded, so only an enabled one counts.
+tap_label() {
+  local label="$1" xml
+  for _ in $(seq 1 40); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    xml="$(adb shell cat /sdcard/ui.xml 2>/dev/null || true)"
+    local b
+    b="$(echo "$xml" | tr '>' '\n' | grep "content-desc=\"$label\"" | grep 'enabled="true"' | grep -o 'bounds="[^"]*"' | head -1 || true)"
+    if [ -n "$b" ]; then
+      local n; n="$(echo "$b" | grep -o '[0-9]\+')"
+      set -- $n
+      adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
+}
+
+# A tap right after the first frame can land before the app handles input,
+# so tap again if no session starts within 20 s.
+started=0
+for attempt in 1 2 3; do
+  tap_label "Start session" || fail "setup screen never showed an enabled Start session button"
+  for _ in $(seq 1 10); do
+    [ "$(count 'start pack=')" -ge 1 ] && { started=1; break; }
+    sleep 2
+  done
+  [ "$started" = 1 ] && break
+done
+[ "$started" = 1 ] || fail "session did not start"
+pass "setup screen offers a labelled Start session button and it starts a session"
+pass "session started: $(session_log | grep 'start pack=' | head -1)"
+adb exec-out screencap -p > "$OUT/session-running.png"
+
+sleep 20
+adb shell input keyevent KEYCODE_SLEEP
+sleep 3
+adb shell dumpsys power | grep -m1 mWakefulness= | tee "$OUT/wakefulness-start.txt"
+grep -q 'mWakefulness=Asleep' "$OUT/wakefulness-start.txt" || fail "screen did not turn off"
+pass "screen is off"
+START_EPOCH="$(date +%s)"
+
+# Earbud buttons with the screen off. The media session service delivers a
+# headset-hook key the way a wired or Bluetooth earbud button does; `input
+# keyevent` is not used because Android drops its media keys while asleep.
+# Several presses in one shell call land about 200 ms apart.
+press() {
+  local cmds="" i
+  for i in $(seq 1 "$1"); do cmds="$cmds cmd media_session dispatch headsethook;"; done
+  adb shell "$cmds"
+  sleep 6
+}
+press 1; press 2; press 3
+press 2
+adb shell cmd media_session dispatch next; sleep 6
+adb shell cmd media_session dispatch previous; sleep 6
+
+for want in 'repeat index' 'next index' 'back index' 'cue spoken'; do
+  [ "$(count "$want")" -ge 1 ] || fail "no '$want' in the session log"
+done
+pass "earbud presses and media keys reached the session while the screen was off"
+
+END_EPOCH=$((START_EPOCH + MINUTES * 60))
+while [ "$(date +%s)" -lt "$END_EPOCH" ]; do sleep 15; done
+
+adb shell dumpsys power | grep -m1 mWakefulness= | tee "$OUT/wakefulness-end.txt"
+grep -q 'mWakefulness=Asleep' "$OUT/wakefulness-end.txt" || fail "screen woke during the session"
+adb shell dumpsys activity services "$PKG" > "$OUT/services.txt"
+grep -q 'isForeground=true' "$OUT/services.txt" || fail "foreground service not running at the end"
+adb shell dumpsys media_session > "$OUT/media_session.txt"
+grep -q "$PKG" "$OUT/media_session.txt" || fail "media session gone at the end"
+session_log > "$OUT/session.log"
+
+# The longest play-and-gap cycle in the sample pack is under 20 s, so a loop
+# logged in the last 30 s shows the session was still going at the end.
+LAST_LOOP_TS="$(grep 'loop index' "$OUT/session.log" | tail -1 | awk '{print int($1)}')"
+[ -n "$LAST_LOOP_TS" ] || fail "no loops logged"
+[ $((END_EPOCH - LAST_LOOP_TS)) -le 30 ] || fail "session stopped looping before the end"
+pass "after $MINUTES minutes the screen was still off, the service was foreground, the media session active and loops kept coming ($(count 'loop index') loops)"
+adb logcat -d -v epoch -s flutter > "$OUT/logcat-flutter.txt"
+
+# Progress is saved on the phone: kill the app, start again, expect the resume.
+SAVED="$(grep -E '\] (next|back) index=' "$OUT/session.log" | tail -1 | sed 's/.*index=//')"
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell am force-stop "$PKG"
+adb logcat -c
+adb shell am start -n "$PKG/.MainActivity" >/dev/null
+resumed=0
+for attempt in 1 2 3; do
+  tap_label "Start session" || fail "no Start session button after restart"
+  for _ in $(seq 1 10); do
+    session_log | grep -q "start pack=.*index=$SAVED resumed=true" && { resumed=1; break; }
+    sleep 2
+  done
+  [ "$resumed" = 1 ] && break
+done
+[ "$resumed" = 1 ] || fail "session did not resume at sentence index $SAVED"
+pass "after the app was killed, the session resumed at saved index $SAVED"
+adb shell am force-stop "$PKG"

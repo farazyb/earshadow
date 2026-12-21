@@ -1,0 +1,33 @@
+# Screenless shadowing
+
+An Android-only Flutter app for language shadowing with the screen off. It is installed straight onto the owner's phone: no store release, no developer account.
+
+## Layout
+
+- `lib/pack/` sentence-pack format (`docs/pack-format.md`) and pack discovery.
+- `lib/engine/` the session engine in plain Dart: loop, repeat/next/back, earbud press counting. It talks to the outside only through the ports in `ports.dart`.
+- `lib/audio/` Android adapters: `just_audio` player, `flutter_tts` cues, `shared_preferences` progress, and the `audio_service` handler that owns the foreground service and media session.
+- `lib/ui/` the single setup screen. Keep every control labelled for TalkBack.
+- `assets/packs/gettysburg/` the bundled public-domain sample pack; rebuild it with `tool/make_sample_pack.ps1` (Windows speech synthesizer).
+- `tool/screen_off_session.sh` the screen-off session check.
+
+## Toolchain
+
+Flutter stable, Android SDK platform 37, and a JDK 17 or newer reachable by Gradle (Android Studio's bundled JBR works; set `JAVA_HOME`). The emulator image is `Medium_Phone_API_37.0`.
+
+## Gate
+
+Run all of these before any change is called done:
+
+1. `flutter analyze` with no issues.
+2. `flutter test`.
+3. `pytest`, once a Python service exists in the repository. Until then there is nothing to run.
+4. The screen-off session on the Android emulator, with the emulator booted and `flutter build apk --debug` done:
+   `tool/screen_off_session.sh 10 <evidence-folder>`
+   It installs the debug APK, starts a session from the setup screen, turns the screen off, sends earbud presses, runs for 10 minutes and checks that the screen stayed off, the foreground service and media session stayed alive and the loop kept going. It exits non-zero on any failed check. A change that cannot affect playback, the service, the manifest or the setup screen may run it with 1 minute instead of 10; say so in the report.
+
+## Rules
+
+- Tests state their intent in a header comment: the user's ask or the bug they guard.
+- Earbud press counting lives in `MultiPressDetector`; headset buttons arrive as one `MediaButton.media` click each.
+- `AudioService.init` runs once per process; sessions swap engines through `SessionHandler.attach`.
