@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import os
+import wave
 from dataclasses import dataclass
 from pathlib import Path
+
+import numpy as np
 
 from .segmenter import Word
 
@@ -14,6 +17,19 @@ class Transcript:
     speech: list[tuple[float, float]]
     duration: float
     language: str
+
+
+def read_wav(path: Path) -> np.ndarray:
+    """Reads the 16 kHz mono WAV media.extract_speech_wav wrote.
+
+    faster-whisper's own decoder goes through PyAV, whose version has to match
+    the library; ffmpeg already did the decoding, so skip it.
+    """
+    with wave.open(str(path), "rb") as f:
+        if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (16000, 1, 2):
+            raise ValueError("expected 16 kHz mono 16-bit WAV")
+        pcm = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16)
+    return pcm.astype(np.float32) / 32768.0
 
 
 class Transcriber:
@@ -35,10 +51,9 @@ class Transcriber:
         return self._model
 
     def transcribe(self, wav: Path, language: str = "en") -> Transcript:
-        from faster_whisper.audio import decode_audio
         from faster_whisper.vad import VadOptions, get_speech_timestamps
 
-        audio = decode_audio(str(wav), sampling_rate=16000)
+        audio = read_wav(wav)
         vad = get_speech_timestamps(
             audio, VadOptions(min_silence_duration_ms=100, speech_pad_ms=0))
         speech = [(v["start"] / 16000, v["end"] / 16000) for v in vad]

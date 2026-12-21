@@ -61,7 +61,9 @@ def build_pack(
         for i, clip in enumerate(clips, 1):
             name = f"clips/{i:03d}.mp3"
             media.cut_clip(wav, clip.start, clip.end, out / name)
-            length_ms = round(media.duration_s(out / name) * 1000)
+            # Not ffprobe: its duration for an MP3 varies by ffmpeg version by
+            # about 90 ms (encoder delay), while the cut length is exact.
+            length_ms = round(clip.length * 1000)
             words, floor = [], 0
             for w in clip.words:
                 s = max(floor, round((w.start - clip.start) * 1000))

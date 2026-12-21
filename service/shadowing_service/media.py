@@ -9,14 +9,6 @@ def _run(args: list[str]) -> None:
     subprocess.run(args, check=True, capture_output=True, text=True)
 
 
-def duration_s(path: Path) -> float:
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "csv=p=0", str(path)],
-        check=True, capture_output=True, text=True).stdout
-    return float(out)
-
-
 def has_audio(path: Path) -> bool:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
