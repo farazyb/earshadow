@@ -7,7 +7,9 @@ An Android-only Flutter app for language shadowing with the screen off. It is in
 - `lib/pack/` sentence-pack format (`docs/pack-format.md`) and pack discovery.
 - `lib/engine/` the session engine in plain Dart: loop, repeat/next/back, earbud press counting. It talks to the outside only through the ports in `ports.dart`.
 - `lib/audio/` Android adapters: `just_audio` player, `flutter_tts` cues, `shared_preferences` progress, and the `audio_service` handler that owns the foreground service and media session.
-- `lib/ui/` the single setup screen. Keep every control labelled for TalkBack.
+- `lib/service/` the phone's side of the processing service: HTTP client, share-to-app receiver, spoken library list.
+- `lib/ui/` the setup screen and the library screen. Keep every control labelled for TalkBack.
+- `service/` the Python processing service (ffmpeg, faster-whisper, VAD segmentation, pack server); see `docs/service.md`.
 - `assets/packs/gettysburg/` the bundled public-domain sample pack (human LibriVox reading); rebuild it with `tool/make_sample_pack.py`.
 - `tool/screen_off_session.sh` the screen-off session check.
 
@@ -21,7 +23,7 @@ Run all of these before any change is called done:
 
 1. `flutter analyze` with no issues.
 2. `flutter test`.
-3. `pytest`, once a Python service exists in the repository. Until then there is nothing to run.
+3. `pytest` in `service/` (`cd service && python -m pytest`; needs `pip install -r requirements.txt -r requirements-dev.txt` and ffmpeg on `PATH`).
 4. The screen-off session on the Android emulator, with the emulator booted and `flutter build apk --debug` done:
    `tool/screen_off_session.sh 10 <evidence-folder>`
    It installs the debug APK, starts a session from the setup screen, turns the screen off, sends earbud presses, runs for 10 minutes and checks that the screen stayed off, the foreground service and media session stayed alive and the loop kept going. It exits non-zero on any failed check. A change that cannot affect playback, the service, the manifest or the setup screen may run it with 1 minute instead of 10; say so in the report.
