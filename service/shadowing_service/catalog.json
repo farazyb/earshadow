@@ -1,0 +1,42 @@
+[
+  {
+    "id": "declaration-of-independence",
+    "title": "Declaration of Independence",
+    "source": "LibriVox, https://archive.org/details/declaration_of_independence_librivox",
+    "license": "Public domain: text of 1776; LibriVox recording dedicated to the public domain, https://archive.org/details/declaration_of_independence_librivox",
+    "url": "https://archive.org/download/declaration_of_independence_librivox/declaration_of_independence_usa_64kb.mp3",
+    "minutes": 10
+  },
+  {
+    "id": "gettysburg-address",
+    "title": "Gettysburg Address",
+    "source": "LibriVox, https://archive.org/details/gettysburg_shurtagal_librivox",
+    "license": "Public domain: text by Abraham Lincoln, 1863; reading by Shurtagal for LibriVox, https://archive.org/details/gettysburg_shurtagal_librivox",
+    "url": "https://archive.org/download/gettysburg_shurtagal_librivox/Gettysburg_Address_Lincoln_64kb.mp3",
+    "minutes": 2
+  },
+  {
+    "id": "emancipation-proclamation",
+    "title": "Emancipation Proclamation",
+    "source": "LibriVox, https://archive.org/details/theemancipationproclamation_1410_librivox",
+    "license": "Public domain: text by Abraham Lincoln, 1863; LibriVox recording dedicated to the public domain, https://archive.org/details/theemancipationproclamation_1410_librivox",
+    "url": "https://archive.org/download/theemancipationproclamation_1410_librivox/theemancipationproclamation_01_lincoln_64kb.mp3",
+    "minutes": 8
+  },
+  {
+    "id": "voa-learning-english-2025-03-31",
+    "title": "VOA Learning English, March 31 2025",
+    "source": "Voice of America Learning English, https://learningenglish.voanews.com/a/8011955.html",
+    "license": "Public domain: work of the United States government (Voice of America)",
+    "url": "https://voa-audio.voanews.eu/vle/2025/03/31/20250331-003003-vle122-program_hq.mp3",
+    "minutes": 30
+  },
+  {
+    "id": "voa-learning-english-2025-03-30",
+    "title": "VOA Learning English, March 30 2025",
+    "source": "Voice of America Learning English, https://learningenglish.voanews.com/a/8011766.html",
+    "license": "Public domain: work of the United States government (Voice of America)",
+    "url": "https://voa-audio.voanews.eu/vle/2025/03/30/20250330-003003-vle122-program_hq.mp3",
+    "minutes": 30
+  }
+]

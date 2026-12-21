@@ -1,0 +1,23 @@
+services:
+  processing:
+    build: .
+    environment:
+      SHADOWING_TOKEN: ${SHADOWING_TOKEN:?set SHADOWING_TOKEN in .env}
+      WHISPER_MODEL: ${WHISPER_MODEL:-small.en}
+    ports:
+      # Publish only on a private interface: 127.0.0.1 for this machine, the
+      # machine's home-network address, or its Tailscale address. Never 0.0.0.0.
+      - "${BIND_ADDRESS:-127.0.0.1}:8765:8765"
+    volumes:
+      - shadowing-data:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  shadowing-data:
