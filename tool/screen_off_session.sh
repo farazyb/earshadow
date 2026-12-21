@@ -84,7 +84,7 @@ grep -q 'mWakefulness=Asleep' "$OUT/wakefulness-start.txt" || fail "screen did n
 pass "screen is off"
 adb shell dumpsys battery unplug
 adb shell dumpsys deviceidle force-idle | tee "$OUT/doze.txt"
-[ "$(adb shell dumpsys deviceidle get deep | tr -d '')" = IDLE ] || fail "could not force Doze"
+[ "$(adb shell dumpsys deviceidle get deep | tr -d '\r')" = IDLE ] || fail "could not force Doze"
 pass "battery unplugged and Doze forced"
 START_EPOCH="$(date +%s)"
 

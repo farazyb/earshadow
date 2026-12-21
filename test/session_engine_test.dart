@@ -1,5 +1,6 @@
 // Intents: "keeps one sentence looping until told otherwise", "moves repeat,
-// next and back", "speaks short cues" and "saves progress on the phone".
+// next and back", "speaks short cues" and "saves progress on the phone". Also guards the
+// bug where an interrupted clip replayed through the phone speaker.
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
