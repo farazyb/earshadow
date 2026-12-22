@@ -82,23 +82,24 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun copyToCache(uri: Uri): String? {
+        // One folder per share keeps the display name for the title while two
+        // shares with the same name can never overwrite each other.
+        val dir = File(File(cacheDir, "shared"), java.util.UUID.randomUUID().toString())
         return try {
             var name = "shared"
             contentResolver.query(uri, null, null, null, null)?.use { c ->
                 val col = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (col >= 0 && c.moveToFirst()) name = c.getString(col)
             }
-            // One folder per share keeps the display name for the title while two
-            // shares with the same name can never overwrite each other.
-            val dir = File(File(cacheDir, "shared"), java.util.UUID.randomUUID().toString())
-                .apply { mkdirs() }
+            dir.mkdirs()
             val out = File(dir, name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
             contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { input.copyTo(it) }
-            } ?: return null
+            } ?: run { dir.deleteRecursively(); return null }
             out.absolutePath
         } catch (e: Exception) {
             Log.w("ShareReceiver", "Could not copy the shared file", e)
+            dir.deleteRecursively()
             null
         }
     }
