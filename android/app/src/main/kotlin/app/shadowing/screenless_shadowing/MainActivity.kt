@@ -16,11 +16,9 @@ import java.io.File
 class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pending: String? = null
-    // Until Dart has asked once, a finished copy waits in `pending`; after
-    // that it is pushed only, so one share is never delivered twice.
-    private var dartReady = false
     // Android replays the launching intent when it recreates the activity
-    // (rotation, theme change) or reopens it from recents; neither is a new share.
+    // after the process was killed, or reopens it from recents; neither is a
+    // new share.
     private var replayed = false
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -34,7 +32,6 @@ class MainActivity : AudioServiceActivity() {
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.shadowing/share")
         channel!!.setMethodCallHandler { call, result ->
             if (call.method == "takeSharedFile") {
-                dartReady = true
                 result.success(pending)
                 pending = null
             } else {
@@ -67,7 +64,16 @@ class MainActivity : AudioServiceActivity() {
             val path = copyToCache(uri)
             runOnUiThread {
                 if (path != null) {
-                    if (dartReady) channel?.invokeMethod("shared", path) else pending = path
+                    // The Flutter engine outlives this activity, so Dart may already
+                    // be listening. The copy stays in `pending` until Dart
+                    // acknowledges the push; if it is not listening yet, it
+                    // asks for `pending` when it starts.
+                    pending = path
+                    channel?.invokeMethod("shared", path, object : MethodChannel.Result {
+                        override fun success(result: Any?) { if (pending == path) pending = null }
+                        override fun error(code: String, message: String?, details: Any?) {}
+                        override fun notImplemented() {}
+                    })
                 } else {
                     channel?.invokeMethod("shareFailed", null)
                 }

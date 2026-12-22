@@ -63,7 +63,7 @@ class _ShadowingAppState extends State<ShadowingApp> {
     );
   }
 
-  void _onShared(File file) {
+  Future<void> _onShared(File file) async {
     final settings = _settings!;
     if (!settings.isConfigured) {
       _status.value = 'Set the server address and token first.';
@@ -71,7 +71,7 @@ class _ShadowingAppState extends State<ShadowingApp> {
       _openLibrary();
       return;
     }
-    _controller().processSharedFile(file);
+    await _controller().processSharedFile(file);
   }
 
   void _openLibrary() {
