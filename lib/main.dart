@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:quick_actions/quick_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'audio/adapters.dart';
@@ -132,6 +133,10 @@ class _ShadowingAppState extends State<ShadowingApp> {
         loadPacks: PackRepository().list,
         start: SessionLauncher.instance.start,
         stop: SessionLauncher.instance.stop,
+        resume: SessionLauncher.instance.resume,
+        listenForShortcut: (onStart) => const QuickActions().initialize((type) {
+          if (type == 'start_session') onStart();
+        }),
         lastPackId: () async =>
             PrefsProgressStore(await SharedPreferences.getInstance())
                 .loadLastPackId(),

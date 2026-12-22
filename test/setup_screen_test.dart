@@ -18,7 +18,10 @@ void main() {
       MaterialApp(
         home: SetupScreen(
           loadPacks: () async => [pack],
-          start: (p) async => started.add(p),
+          start: (p) async {
+            started.add(p);
+            return null;
+          },
           stop: () async {},
           lastPackId: () async => null,
         ),

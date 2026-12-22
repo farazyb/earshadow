@@ -56,6 +56,8 @@ class SessionEngine {
 
   int _index = 0;
   int _loops = 0;
+  int _totalLoops = 0;
+  int _sentencesDone = 0;
   bool _playing = false;
   Map<String, Mastery> _mastery = {};
 
@@ -124,11 +126,53 @@ class SessionEngine {
       _log('skip index=$_index');
     }
     if (_index < pack.sentences.length - 1) {
+      _sentencesDone++;
       await _move(command, _index + 1, 'next');
     } else if (!_scoringOn || !await _revisit(command)) {
       _log('next blocked at last index=$_index');
       _begin(command, 'Last sentence.');
     }
+  }
+
+  /// Gives up on the current sentence and moves on. It moves like [next] but
+  /// does not count the sentence as practised, and says so.
+  Future<void> skip() async {
+    final command = await _halt();
+    if (_index == pack.sentences.length - 1) {
+      _log('skip blocked at last index=$_index');
+      _begin(command, 'Last sentence.');
+      return;
+    }
+    await _move(
+      command,
+      _index + 1,
+      'skip',
+      cue: 'Skipped. Sentence ${_index + 2}.',
+    );
+  }
+
+  /// Says where the learner is, then carries on with the same sentence.
+  Future<void> whereAmI() async {
+    _log('where index=$_index');
+    final command = await _halt();
+    _begin(
+      command,
+      'Sentence ${_index + 1} of ${pack.sentences.length}, '
+      '${pack.title}.',
+    );
+  }
+
+  /// Reports practice so far. The engine has no scoring yet, so this counts
+  /// what the learner did, not how well.
+  Future<void> howAmIDoing() async {
+    _log('progress index=$_index');
+    final command = await _halt();
+    _begin(
+      command,
+      '$_sentencesDone of ${pack.sentences.length} sentences practised. '
+      '$_loops ${_loops == 1 ? 'play' : 'plays'} of this sentence, '
+      '$_totalLoops in this session.',
+    );
   }
 
   Future<void> back() async {
@@ -147,10 +191,19 @@ class SessionEngine {
     _emit();
   }
 
+  /// Pauses and says so, for a spoken command: without a cue the learner
+  /// cannot tell that the pause was heard.
+  Future<void> pauseWithCue() async {
+    await pause();
+    await speaker.speak('Paused.');
+  }
+
   Future<void> resume() async {
     if (_playing) return;
     _log('resume index=$_index');
-    _begin(_generation, null);
+    final command = _generation;
+    await speaker.stop();
+    _begin(command, null);
   }
 
   Future<void> stop() async {
@@ -162,12 +215,15 @@ class SessionEngine {
 
   /// A move takes effect even when a later command has arrived, so every press
   /// of next counts; only the playing is left to the later command.
-  Future<void> _move(int command, int to, String why, [String lead = '']) async {
+  Future<void> _move(int command, int to, String why, {
+    String lead = '',
+    String? cue,
+  }) async {
     _index = to;
     _loops = 0;
     await store.saveIndex(pack.id, _index);
     _log('$why index=$_index');
-    _begin(command, '${lead}Sentence ${_index + 1}.');
+    _begin(command, cue ?? '${lead}Sentence ${_index + 1}.');
   }
 
   /// Goes back to the first skipped sentence; false when none is left.
@@ -182,7 +238,7 @@ class SessionEngine {
       command,
       skipped.first,
       'revisit',
-      '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
+      lead: '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
     );
     return true;
   }
@@ -256,6 +312,7 @@ class SessionEngine {
         return;
       }
       _loops++;
+      _totalLoops++;
       _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
       final window = Duration(milliseconds: sentence.durationMs) + shadowGap;
@@ -371,7 +428,7 @@ class SessionEngine {
     final lead = 'Score $overall. Passed. ';
     final ahead = _firstUnmasteredAfter(_index);
     if (ahead != null) {
-      await _move(generation, ahead, 'passed', lead);
+      await _move(generation, ahead, 'passed', lead: lead);
       return true;
     }
     // The end of the pack: go back for the sentences that were skipped.

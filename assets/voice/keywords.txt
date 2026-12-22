@@ -1,0 +1,9 @@
+▁CO A CH ▁RE PE AT :3.0 #0.1 @coach_repeat
+▁CO A CH ▁NEXT :3.0 #0.1 @coach_next
+▁CO A CH ▁BACK :3.0 #0.1 @coach_back
+▁CO A CH ▁S K I P :3.0 #0.1 @coach_skip
+▁CO A CH ▁PA U SE :3.0 #0.1 @coach_pause
+▁CO A CH ▁RE S U ME :3.0 #0.1 @coach_resume
+▁CO A CH ▁ST O P :3.0 #0.1 @coach_stop
+▁CO A CH ▁WHERE ▁A M ▁I :3.0 #0.1 @coach_where_am_i
+▁CO A CH ▁HOW ▁A M ▁I ▁DO ING :3.0 #0.1 @coach_how_am_i_doing

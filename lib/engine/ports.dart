@@ -1,4 +1,5 @@
 import '../pack/pack.dart';
+import '../voice/voice_command.dart';
 
 /// Plays one clip. [play] completes when playback ends and says whether the
 /// clip played to its end; it is false when [stop] was called or the system
@@ -105,4 +106,13 @@ class Scoring {
 
   /// Lowest overall score that passes a sentence.
   final int passScore;
+}
+
+/// Listens to the microphone for the wake word followed by a command.
+/// [commands] emits once per spoken command; [start] throws when the
+/// microphone cannot be used.
+abstract class CommandListener {
+  Stream<VoiceCommand> get commands;
+  Future<void> start();
+  Future<void> stop();
 }
