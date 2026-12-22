@@ -62,6 +62,8 @@ void main() {
         find.bySemanticsLabel(
             'Make a pack from Declaration of Independence, about 10 minutes'),
         findsOneWidget);
+    // tool/screen_off_session.sh finds this button by the same label.
+    expect(find.bySemanticsLabel('Download finished packs'), findsOneWidget);
     expect(find.bySemanticsLabel('Server address'), findsOneWidget);
     expect(find.bySemanticsLabel('Access token'), findsOneWidget);
 

@@ -75,7 +75,7 @@ def test_uploaded_file_becomes_a_pack_the_app_parser_accepts(client):
     assert [p["id"] for p in client.get("/packs").json()] == [job["packId"]]
 
 
-def test_video_file_has_its_picture_stripped(client, tmp_path):
+def test_video_file_becomes_a_pack_of_audio_only_clips(client, tmp_path):
     path, _ = sample_clip(0)
     video = tmp_path / "talk.mp4"
     subprocess.run(
