@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
+import 'package:screenless_shadowing/voice/voice_command.dart';
 
 /// Plays for the clip's own length unless stopped or interrupted first.
 class FakePlayer implements ClipPlayer {
@@ -92,3 +93,26 @@ Pack threeSentencePack() => Pack(
           ),
       ],
     );
+
+/// A listener that hears whatever a test says through [say].
+class FakeListener implements CommandListener {
+  FakeListener({this.failWith});
+
+  final String? failWith;
+  final _commands = StreamController<VoiceCommand>.broadcast();
+  bool listening = false;
+
+  void say(VoiceCommand command) => _commands.add(command);
+
+  @override
+  Stream<VoiceCommand> get commands => _commands.stream;
+
+  @override
+  Future<void> start() async {
+    if (failWith != null) throw StateError(failWith!);
+    listening = true;
+  }
+
+  @override
+  Future<void> stop() async => listening = false;
+}

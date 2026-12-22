@@ -7,6 +7,7 @@ import '../pack/pack.dart';
 import 'adapters.dart';
 import 'queued_speaker.dart';
 import 'session_handler.dart';
+import 'voice_listener.dart';
 
 /// Starts and stops the one practice session the app runs at a time.
 class SessionLauncher {
@@ -19,7 +20,8 @@ class SessionLauncher {
   /// status share it so their lines queue instead of cutting each other off.
   final speaker = QueuedCueSpeaker(TtsCueSpeaker());
 
-  Future<void> start(Pack pack) async {
+  /// Starts a session and returns why voice control is off, if it is.
+  Future<String?> start(Pack pack) async {
     final prefs = await SharedPreferences.getInstance();
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,
@@ -38,6 +40,17 @@ class SessionLauncher {
     );
     await _handler!.attach(engine);
     await engine.start();
+    return _handler!.listenTo(
+      SherpaCommandListener(log: (m) => debugPrint('[voice] $m')),
+    );
+  }
+
+  /// Carries on a session that is paused; false when none is running.
+  Future<bool> resume() async {
+    final handler = _handler;
+    if (handler == null || !handler.hasSession) return false;
+    await handler.play();
+    return true;
   }
 
   Future<void> stop() async {

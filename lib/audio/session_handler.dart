@@ -1,16 +1,20 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 
 import '../engine/multi_press.dart';
+import '../engine/ports.dart';
 import '../engine/session_engine.dart';
+import '../voice/voice_command.dart';
 
 const repeatAction = 'repeat';
 
 /// Exposes a [SessionEngine] to Android as a media session: lock-screen
 /// controls, earbud buttons and the foreground playback service.
 class SessionHandler extends BaseAudioHandler {
-  SessionHandler() {
+  SessionHandler({Future<void> Function()? closeApp})
+      : _closeApp = closeApp ?? SystemNavigator.pop {
     _presses = MultiPressDetector(onCommand: _onPress);
   }
 
@@ -19,8 +23,12 @@ class SessionHandler extends BaseAudioHandler {
   SessionEngine? _engine;
   late final MultiPressDetector _presses;
   StreamSubscription<SessionState>? _subscription;
+  final Future<void> Function() _closeApp;
+  CommandListener? _listener;
+  StreamSubscription<VoiceCommand>? _voice;
 
   SessionEngine get engine => _engine!;
+  bool get hasSession => _engine != null;
 
   Future<void> attach(SessionEngine next) async {
     await _detach();
@@ -29,11 +37,52 @@ class SessionHandler extends BaseAudioHandler {
     _publish(next.state);
   }
 
+  /// Starts voice control for the attached session. Call it after the engine
+  /// has started: the microphone must open once the foreground service is up,
+  /// or Android silences it as soon as the screen turns off. A listener that
+  /// cannot start leaves the session running without voice control and the
+  /// reason is returned, so the setup screen can show it.
+  Future<String?> listenTo(CommandListener listener) async {
+    unawaited(_voice?.cancel());
+    await _listener?.stop();
+    _listener = null;
+    try {
+      await listener.start();
+    } on Object catch (e) {
+      return '$e';
+    }
+    _listener = listener;
+    _voice = listener.commands.listen(_onVoice);
+    return null;
+  }
+
   Future<void> _detach() async {
+    // Not awaited: a spoken stop arrives here from inside this very
+    // subscription's event, and a cancel made from within the event completes
+    // only after the event handler returns, which would wait on itself.
+    unawaited(_voice?.cancel());
+    _voice = null;
+    await _listener?.stop();
+    _listener = null;
     await _subscription?.cancel();
     _subscription = null;
     await _engine?.stop();
     _engine = null;
+  }
+
+  void _onVoice(VoiceCommand command) {
+    final e = _engine;
+    if (e == null) return;
+    unawaited(applyVoiceCommand(e, command, stop: _stopAndClose));
+  }
+
+  // audio_service keeps its foreground service, with the microphone type and
+  // a notification, for as long as the activity is alive, because the activity
+  // holds the service bound. Closing the app is what ends the service after
+  // a spoken stop, when nobody is looking at the screen to tap Stop.
+  Future<void> _stopAndClose() async {
+    await stop();
+    await _closeApp();
   }
 
   void _onPress(PressCommand command) {
