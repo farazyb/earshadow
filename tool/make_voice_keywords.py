@@ -20,7 +20,7 @@ WAKE_WORD = "coach"
 COMMANDS = ["repeat", "next", "back", "skip", "pause", "resume", "stop",
             "where am I", "how am I doing"]
 THRESHOLD = 0.1
-BOOST = 3.0
+BOOST = 4.0
 
 
 def main() -> None:
