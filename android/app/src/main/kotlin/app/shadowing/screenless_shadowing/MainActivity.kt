@@ -3,6 +3,7 @@ package app.shadowing.screenless_shadowing
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.provider.OpenableColumns
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -36,6 +37,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun handleShare(intent: Intent?) {
+        Log.i("ShareReceiver", "intent action=${intent?.action} type=${intent?.type}")
         if (intent?.action != Intent.ACTION_SEND) return
         val type = intent.type ?: return
         if (!type.startsWith("audio/") && !type.startsWith("video/")) return
@@ -43,13 +45,19 @@ class MainActivity : AudioServiceActivity() {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             @Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-        } ?: return
+        }
+        if (uri == null) {
+            Log.w("ShareReceiver", "shared intent carries no stream")
+            return
+        }
         Thread {
             val path = copyToCache(uri)
             runOnUiThread {
                 if (path != null) {
                     pending = path
                     channel?.invokeMethod("shared", path)
+                } else {
+                    channel?.invokeMethod("shareFailed", null)
                 }
             }
         }.start()
@@ -69,6 +77,7 @@ class MainActivity : AudioServiceActivity() {
             } ?: return null
             out.absolutePath
         } catch (e: Exception) {
+            Log.w("ShareReceiver", "Could not copy the shared file", e)
             null
         }
     }

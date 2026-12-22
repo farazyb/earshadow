@@ -60,6 +60,34 @@ tap_label() {
   return 1
 }
 
+# PACK_FROM_SERVER=<title>: download that pack from the processing service
+# through the library screen and practise it instead of the bundled sample.
+# The service must be running and the APK built with its address and token.
+tap_desc_containing() {
+  local text="$1" xml b n
+  for _ in $(seq 1 20); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    xml="$(adb shell cat /sdcard/ui.xml 2>/dev/null || true)"
+    b="$(echo "$xml" | tr '>' '\n' | grep -F "$text" | grep 'enabled="true"' | grep -o 'bounds="[^"]*"' | head -1 || true)"
+    if [ -n "$b" ]; then
+      n="$(echo "$b" | grep -o '[0-9]\+')"
+      set -- $n
+      adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+if [ -n "${PACK_FROM_SERVER:-}" ]; then
+  tap_label "Library and server" || fail "no Library and server button"
+  tap_label "Download finished packs" || fail "no Download finished packs button"
+  sleep 45  # the 109-clip pack is about 5 MB; the spoken line tells when it is done
+  adb shell input keyevent KEYCODE_BACK
+  tap_desc_containing "$PACK_FROM_SERVER" || fail "downloaded pack '$PACK_FROM_SERVER' is not in the list"
+  pass "pack '$PACK_FROM_SERVER' downloaded from the service and selected"
+fi
+
 # A tap right after the first frame can land before the app handles input,
 # so tap again if no session starts within 20 s.
 started=0

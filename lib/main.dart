@@ -38,7 +38,10 @@ class _ShadowingAppState extends State<ShadowingApp> {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
       _settings = ServiceSettings(prefs);
-      ShareReceiver().listen(_onShared);
+      ShareReceiver().listen(_onShared, onFailed: () {
+        _status.value = 'Could not read the shared file.';
+        _speaker.speak('Could not read the shared file.');
+      });
     });
   }
 

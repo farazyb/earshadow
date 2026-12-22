@@ -14,10 +14,11 @@ class ShareReceiver {
   final MethodChannel _channel;
   void Function(File)? _onFile;
 
-  void listen(void Function(File) onFile) {
+  void listen(void Function(File) onFile, {void Function()? onFailed}) {
     _onFile = onFile;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'shared') await _deliver(call.arguments as String?);
+      if (call.method == 'shareFailed') onFailed?.call();
     });
     takePending();
   }
