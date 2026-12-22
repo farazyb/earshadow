@@ -1,6 +1,6 @@
 ▁CO A CH ▁RE PE AT :4.0 #0.1 @coach_repeat
 ▁CO A CH ▁NEXT :4.0 #0.1 @coach_next
-▁CO A CH ▁BACK :4.0 #0.1 @coach_back
+▁CO A CH ▁BACK :3.0 #0.1 @coach_back
 ▁CO A CH ▁S K I P :4.0 #0.1 @coach_skip
 ▁CO A CH ▁PA U SE :4.0 #0.1 @coach_pause
 ▁CO A CH ▁RE S U ME :4.0 #0.1 @coach_resume
