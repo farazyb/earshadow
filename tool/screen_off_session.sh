@@ -80,7 +80,12 @@ wait_for_text() {
 # through the library screen and practise it instead of the bundled sample.
 # The service must be running and the APK built with its address and token.
 if [ -n "${PACK_FROM_SERVER:-}" ]; then
-  tap_label "Library and server" || fail "no Library and server button"
+  # A tap right after the first frame can land before the app handles input,
+  # so open the library again if its screen does not appear.
+  for _ in 1 2 3; do
+    tap_label "Library and server" || fail "no Library and server button"
+    wait_for_text 'Download finished packs' 15 && break
+  done
   tap_label "Download finished packs" || fail "no Download finished packs button"
   wait_for_text 'Downloaded [0-9]* new pack\|already has every pack' 180 \
     || fail "the library screen never reported the download finishing"
