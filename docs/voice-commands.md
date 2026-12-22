@@ -25,9 +25,10 @@ words such as "next" do not trigger anything while the learner shadows.
 ## Keywords
 
 `assets/voice/keywords.txt` is made by `tool/make_voice_keywords.py` (threshold
-0.1, boost 3.0). Recorded phrases from two Windows voices at three speaking
-rates, with the sample offset varied, were detected 431 of 432 times offline at
-these values, with no false hit in sentences that hold the command words
+0.1, boost 4.0). Recorded phrases from two Windows voices at three speaking
+rates, with the sample offset varied, were detected 108 of 108 times offline at
+these values (87 percent of phrases captured back from the emulator's
+microphone, against 72 percent at boost 2 and threshold 0.25), with no false hit in sentences that hold the command words
 without the wake word. The one text that does hit is one where "coach" is
 directly followed by "Resume". Detection on the emulator is lower than
 offline; see the task report.

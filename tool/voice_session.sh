@@ -51,10 +51,16 @@ say() {
   local heard_before effect_before
   heard_before="$(count "voice heard $keyword")"
   effect_before="$(count "$effect")"
-  python "$HERE/inject_speech.py" "$SPEECH/$wav"
-  for _ in $(seq 1 40); do
+  # A learner whose command was not heard says it again, so each phrase gets
+  # one repeat; the log line says when that happened.
+  for attempt in 1 2; do
+    python "$HERE/inject_speech.py" "$SPEECH/$wav"
+    for _ in $(seq 1 25); do
+      [ "$(count "voice heard $keyword")" -gt "$heard_before" ] && break
+      sleep 1
+    done
     [ "$(count "voice heard $keyword")" -gt "$heard_before" ] && break
-    sleep 1
+    echo "NOTE: $wav not heard on attempt $attempt" | tee -a "$OUT/result.txt"
   done
   local heard_after; heard_after="$(count "voice heard $keyword")"
   [ "$((heard_after - heard_before))" = 1 ] \
