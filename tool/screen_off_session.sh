@@ -35,6 +35,10 @@ count() { session_log | grep -c "$1" || true; }
 adb get-state >/dev/null || fail "no device"
 adb install -r "$APK" >/dev/null
 adb shell pm clear "$PKG" >/dev/null
+# Granted up front so the system permission dialog does not sit over the setup
+# screen; the foreground service needs the microphone permission.
+adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb shell input keyevent KEYCODE_WAKEUP
 adb logcat -c
 
