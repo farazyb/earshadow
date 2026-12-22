@@ -82,11 +82,11 @@ class SessionLauncher {
           : null,
       log: (m) => debugPrint('[session] $m'),
     );
+    final listener = SherpaCommandListener(log: (m) => debugPrint('[voice] $m'));
+    await listener.askPermission();
     await _handler!.attach(engine);
     await engine.start();
-    return _handler!.listenTo(
-      SherpaCommandListener(log: (m) => debugPrint('[voice] $m')),
-    );
+    return _handler!.listenTo(listener);
   }
 
   /// Carries on a session that is paused; false when none is running.

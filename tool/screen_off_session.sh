@@ -41,8 +41,11 @@ adb get-state >/dev/null || fail "no device"
 adb install -r "$APK" >/dev/null
 adb shell pm clear "$PKG" >/dev/null
 # The foreground service declares the microphone type, so the app needs the
-# microphone permission before any session; a cleared app has none.
+# microphone permission before any session; a cleared app has none. Granted up
+# front, as is the notification permission, so no system dialog sits over the
+# setup screen.
 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 SCORING="${SCORING:-0}"
 if [ "$SCORING" = 1 ]; then
   : > "$OUT/openrouter-requests.log"
