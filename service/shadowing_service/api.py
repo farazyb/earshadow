@@ -16,7 +16,8 @@ from .jobs import JobStore
 from .transcribe import Transcriber, Transcript
 
 MAX_UPLOAD = 2 * 1024 * 1024 * 1024
-_SAFE = re.compile(r"^[A-Za-z0-9._-]+$")
+# "." and ".." match the character class but name the folder itself or its parent.
+_SAFE = re.compile(r"^(?!\.+$)[A-Za-z0-9._-]+$")
 
 
 def create_app(
@@ -45,10 +46,13 @@ def create_app(
             source = Path(job["file"])
             title = job["title"]
             licence = "Provided by the learner for their own practice"
-        pack = pipeline.build_pack(
-            source, packs_dir, title=title, license=licence,
-            transcribe=transcribe, progress=progress)
-        if job["kind"] == "upload":
+        try:
+            pack = pipeline.build_pack(
+                source, packs_dir, title=title, license=licence,
+                transcribe=transcribe, progress=progress)
+        finally:
+            # The recording is no longer needed once the job ends, success or
+            # not; a library item is downloaded afresh for every job.
             source.unlink(missing_ok=True)
         return pack.name
 
@@ -62,8 +66,10 @@ def create_app(
         if not token_ok(supplied, token):
             raise HTTPException(401, "Missing or wrong access token")
 
+    # FastAPI's documentation routes are plain routes the guard does not cover.
     app = FastAPI(title="Screenless shadowing processing service",
-                  dependencies=[Depends(guard)])
+                  dependencies=[Depends(guard)],
+                  docs_url=None, redoc_url=None, openapi_url=None)
 
     def manifest_of(pack_id: str) -> dict:
         if not _SAFE.match(pack_id):

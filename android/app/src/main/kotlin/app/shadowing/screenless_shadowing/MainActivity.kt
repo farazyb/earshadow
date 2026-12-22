@@ -16,19 +16,32 @@ import java.io.File
 class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pending: String? = null
+    // Until Dart has asked once, a finished copy waits in `pending`; after
+    // that it is pushed only, so one share is never delivered twice.
+    private var dartReady = false
+    // Android replays the launching intent when it recreates the activity
+    // (rotation, theme change) or reopens it from recents; neither is a new share.
+    private var replayed = false
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        replayed = savedInstanceState != null ||
+            (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.shadowing/share")
         channel!!.setMethodCallHandler { call, result ->
             if (call.method == "takeSharedFile") {
+                dartReady = true
                 result.success(pending)
                 pending = null
             } else {
                 result.notImplemented()
             }
         }
-        handleShare(intent)
+        if (!replayed) handleShare(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -54,8 +67,7 @@ class MainActivity : AudioServiceActivity() {
             val path = copyToCache(uri)
             runOnUiThread {
                 if (path != null) {
-                    pending = path
-                    channel?.invokeMethod("shared", path)
+                    if (dartReady) channel?.invokeMethod("shared", path) else pending = path
                 } else {
                     channel?.invokeMethod("shareFailed", null)
                 }

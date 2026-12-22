@@ -20,6 +20,10 @@ docker compose up -d --build
 
 Docker needs the NVIDIA container toolkit (Docker Desktop on Windows has it) for the GPU. The first job downloads the whisper model into the `shadowing-data` volume.
 
+`WHISPER_DEVICE` is `auto` (default: the GPU when one is visible, otherwise the CPU), `cuda` or `cpu`. The GPU runs float16; the CPU runs int8, which is much slower, so a long recording on a machine without a GPU takes a long time.
+
+The service deletes a recording as soon as its job ends, whether it worked or not. FastAPI's `/docs`, `/redoc` and `/openapi.json` are switched off because they sit outside the token check. The phone deletes its cached copy of a shared file when the job ends.
+
 ## Who can reach it
 
 - `BIND_ADDRESS` decides which network interface publishes the port. Use `127.0.0.1`, the machine's home-network address or its Tailscale address, never `0.0.0.0`.

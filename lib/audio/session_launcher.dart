@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../engine/session_engine.dart';
 import '../pack/pack.dart';
 import 'adapters.dart';
+import 'queued_speaker.dart';
 import 'session_handler.dart';
 
 /// Starts and stops the one practice session the app runs at a time.
@@ -14,7 +15,9 @@ class SessionLauncher {
 
   SessionHandler? _handler;
   final _player = JustAudioClipPlayer();
-  final _speaker = TtsCueSpeaker();
+  /// The one speech engine of the app: session cues and the service's spoken
+  /// status share it so their lines queue instead of cutting each other off.
+  final speaker = QueuedCueSpeaker(TtsCueSpeaker());
 
   Future<void> start(Pack pack) async {
     final prefs = await SharedPreferences.getInstance();
@@ -29,7 +32,7 @@ class SessionLauncher {
     final engine = SessionEngine(
       pack: pack,
       player: _player,
-      speaker: _speaker,
+      speaker: speaker,
       store: PrefsProgressStore(prefs),
       log: (m) => debugPrint('[session] $m'),
     );

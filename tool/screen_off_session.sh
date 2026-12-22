@@ -40,17 +40,23 @@ adb logcat -c
 
 adb shell am start -n "$PKG/.MainActivity" >/dev/null
 
-# Find the button by its spoken label, as TalkBack would. The Start button
-# stays disabled until the pack list has loaded, so only an enabled one counts.
+# The screen's accessibility tree, one node per line.
+ui_nodes() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' || true
+}
+
+# Find the button by its spoken label, as TalkBack would, and tap it. The
+# Start button stays disabled until the pack list has loaded, so only an
+# enabled one counts. With a second argument "contains" the label need only
+# appear inside the spoken description.
 tap_label() {
-  local label="$1" xml
+  local label="$1" mode="${2:-exact}" pattern b n
+  if [ "$mode" = contains ]; then pattern="content-desc=\"[^\"]*$label"; else pattern="content-desc=\"$label\""; fi
   for _ in $(seq 1 40); do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    xml="$(adb shell cat /sdcard/ui.xml 2>/dev/null || true)"
-    local b
-    b="$(echo "$xml" | tr '>' '\n' | grep "content-desc=\"$label\"" | grep 'enabled="true"' | grep -o 'bounds="[^"]*"' | head -1 || true)"
+    b="$(ui_nodes | grep "$pattern" | grep 'enabled="true"' | grep -o 'bounds="[^"]*"' | head -1 || true)"
     if [ -n "$b" ]; then
-      local n; n="$(echo "$b" | grep -o '[0-9]\+')"
+      n="$(echo "$b" | grep -o '[0-9]\+')"
       set -- $n
       adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
       return 0
@@ -60,31 +66,26 @@ tap_label() {
   return 1
 }
 
-# PACK_FROM_SERVER=<title>: download that pack from the processing service
-# through the library screen and practise it instead of the bundled sample.
-# The service must be running and the APK built with its address and token.
-tap_desc_containing() {
-  local text="$1" xml b n
-  for _ in $(seq 1 20); do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    xml="$(adb shell cat /sdcard/ui.xml 2>/dev/null || true)"
-    b="$(echo "$xml" | tr '>' '\n' | grep -F "$text" | grep 'enabled="true"' | grep -o 'bounds="[^"]*"' | head -1 || true)"
-    if [ -n "$b" ]; then
-      n="$(echo "$b" | grep -o '[0-9]\+')"
-      set -- $n
-      adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
-      return 0
-    fi
-    sleep 2
+# Waits until the screen shows text matching the pattern, up to the given seconds.
+wait_for_text() {
+  local pattern="$1" deadline=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    ui_nodes | grep -q "$pattern" && return 0
+    sleep 3
   done
   return 1
 }
+
+# PACK_FROM_SERVER=<title>: download that pack from the processing service
+# through the library screen and practise it instead of the bundled sample.
+# The service must be running and the APK built with its address and token.
 if [ -n "${PACK_FROM_SERVER:-}" ]; then
   tap_label "Library and server" || fail "no Library and server button"
   tap_label "Download finished packs" || fail "no Download finished packs button"
-  sleep 45  # the 109-clip pack is about 5 MB; the spoken line tells when it is done
+  wait_for_text 'Downloaded [0-9]* new pack\|already has every pack' 180 \
+    || fail "the library screen never reported the download finishing"
   adb shell input keyevent KEYCODE_BACK
-  tap_desc_containing "$PACK_FROM_SERVER" || fail "downloaded pack '$PACK_FROM_SERVER' is not in the list"
+  tap_label "$PACK_FROM_SERVER" contains || fail "downloaded pack '$PACK_FROM_SERVER' is not in the list"
   pass "pack '$PACK_FROM_SERVER' downloaded from the service and selected"
 fi
 

@@ -28,7 +28,7 @@ class ShadowingApp extends StatefulWidget {
 
 class _ShadowingAppState extends State<ShadowingApp> {
   final _navigator = GlobalKey<NavigatorState>();
-  final _speaker = TtsCueSpeaker();
+  final _speaker = SessionLauncher.instance.speaker;
   final _status = ValueNotifier<String>('');
   final _packsChanged = ValueNotifier<int>(0);
   ServiceSettings? _settings;
@@ -55,7 +55,7 @@ class _ShadowingAppState extends State<ShadowingApp> {
     final settings = _settings!;
     // Not closed: an earlier action may still be polling its own client.
     return ServiceController(
-      client: ServiceClient(Uri.parse(settings.url), settings.token),
+      client: ServiceClient(settings.url, settings.token),
       speaker: _speaker,
       packsRoot: _packsRoot,
       status: _status,

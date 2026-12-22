@@ -23,6 +23,8 @@ class JobStore:
             if job["state"] in ("queued", "running"):
                 job.update(state="failed",
                            message="The service restarted before this finished")
+                if job.get("kind") == "upload":
+                    Path(job["file"]).unlink(missing_ok=True)
             self._jobs[job["id"]] = job
         threading.Thread(target=self._work, daemon=True).start()
 

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from shadowing_service.api import create_app
+from shadowing_service.api import _SAFE, create_app
 from shadowing_service.pack import validate_manifest
 from shadowing_service.segmenter import Word
 from shadowing_service.transcribe import Transcript
@@ -118,6 +118,32 @@ def test_library_item_processes_and_is_marked_done(client):
     assert client.post("/library/missing/process").status_code == 404
 
 
-def test_pack_paths_cannot_escape_the_packs_folder(client):
-    for url in ("/packs/..%2F..%2Fjobs/manifest.json", "/packs/x/clips/..%2Fmanifest.json"):
-        assert client.get(url).status_code == 404
+def test_pack_ids_that_name_a_folder_are_refused_before_any_file_is_read(client):
+    # "." and ".." are plain characters to the route, so only the id check
+    # stands between them and the packs folder's parent.
+    for unsafe in (".", "..", "...", "a/b", "", "a b"):
+        assert not _SAFE.match(unsafe), unsafe
+    for safe in ("declaration-3d76e31f", "001.mp3", "my_pack-1"):
+        assert _SAFE.match(safe), safe
+
+
+def test_documentation_routes_are_not_served(client):
+    # FastAPI's /docs, /redoc and /openapi.json sit outside the token guard,
+    # so they are switched off rather than guarded.
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404, path
+
+
+def test_recording_copies_are_deleted_when_the_job_ends(client, tmp_path):
+    silent = tmp_path / "picture.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=320x240:d=2",
+         "-c:v", "libx264", str(silent)], check=True)
+    with silent.open("rb") as f:
+        failed = client.post("/jobs", files={"file": ("picture.mp4", f, "video/mp4")})
+    assert wait_done(client, failed.json()["id"])["state"] == "failed"
+    done = wait_done(client, client.post("/library/gb/process").json()["id"])
+    assert done["state"] == "done"
+    data = tmp_path / "data"
+    assert list((data / "uploads").iterdir()) == []
+    assert list((data / "downloads").iterdir()) == []

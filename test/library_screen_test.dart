@@ -36,7 +36,7 @@ void main() {
       root.deleteSync(recursive: true);
     });
     ServiceController build() => ServiceController(
-          client: ServiceClient(service!.url, testToken),
+          client: ServiceClient(service!.url.toString(), testToken),
           speaker: speaker,
           packsRoot: () async => root,
           status: status,

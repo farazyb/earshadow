@@ -32,6 +32,16 @@ def read_wav(path: Path) -> np.ndarray:
     return pcm.astype(np.float32) / 32768.0
 
 
+def choose_device(setting: str, cuda_devices: int) -> tuple[str, str]:
+    """Device and compute type for WHISPER_DEVICE (auto, cuda or cpu).
+
+    ctranslate2 has no float16 on the CPU, so that type goes with CUDA only.
+    """
+    if setting == "cuda" or (setting == "auto" and cuda_devices > 0):
+        return "cuda", "float16"
+    return "cpu", "int8"
+
+
 class Transcriber:
     """Loads the model once; the GPU handles one recording at a time."""
 
@@ -42,11 +52,13 @@ class Transcriber:
 
     def _load(self):
         if self._model is None:
+            import ctranslate2
             from faster_whisper import WhisperModel
 
-            compute = "float16" if self.device in ("cuda", "auto") else "int8"
+            device, compute = choose_device(
+                self.device, ctranslate2.get_cuda_device_count())
             self._model = WhisperModel(
-                self.model_name, device=self.device, compute_type=compute,
+                self.model_name, device=device, compute_type=compute,
                 download_root=os.environ.get("WHISPER_CACHE"))
         return self._model
 

@@ -4,6 +4,7 @@ services:
     environment:
       SHADOWING_TOKEN: ${SHADOWING_TOKEN:?set SHADOWING_TOKEN in .env}
       WHISPER_MODEL: ${WHISPER_MODEL:-small.en}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-auto}
     ports:
       # Publish only on a private interface: 127.0.0.1 for this machine, the
       # machine's home-network address, or its Tailscale address. Never 0.0.0.0.

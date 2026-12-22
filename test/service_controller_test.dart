@@ -15,21 +15,27 @@ import 'support/fake_service.dart';
 void main() {
   late FakeService service;
   late Directory root;
+  late Directory inbox;
   late InstantSpeaker speaker;
   var installed = 0;
 
-  ServiceController controller({String token = testToken, Uri? url}) =>
+  ServiceController controller({String token = testToken, String? address}) =>
       ServiceController(
-        client: ServiceClient(url ?? service.url, token),
+        client: ServiceClient(address ?? service.url.toString(), token),
         speaker: speaker,
         packsRoot: () async => root,
         pollEvery: const Duration(milliseconds: 10),
         onPackInstalled: () => installed++,
       );
 
+  /// A phone-side copy of a real clip, as MainActivity leaves in the cache.
+  Future<File> sharedCopy([String name = '003.mp3']) =>
+      File('assets/packs/gettysburg/clips/003.mp3').copy('${inbox.path}/$name');
+
   setUp(() async {
     service = await FakeService.start();
     root = await Directory.systemTemp.createTemp('packs');
+    inbox = await Directory.systemTemp.createTemp('inbox');
     speaker = InstantSpeaker();
     installed = 0;
   });
@@ -37,6 +43,7 @@ void main() {
   tearDown(() async {
     await service.stop();
     await root.delete(recursive: true);
+    await inbox.delete(recursive: true);
   });
 
   test('reads the library aloud in order with minutes and what is done', () async {
@@ -51,13 +58,14 @@ void main() {
   });
 
   test('a shared file is uploaded, processed, downloaded and announced', () async {
-    final shared = File('assets/packs/gettysburg/clips/003.mp3');
+    final shared = await sharedCopy();
+    final size = await shared.length();
 
     await controller().processSharedFile(shared);
 
     expect(service.uploads.single.filename, '003.mp3');
     expect(service.uploads.single.title, '003');
-    expect(service.uploads.single.bytes, greaterThan(await shared.length()));
+    expect(service.uploads.single.bytes, greaterThan(size));
     expect(speaker.spoken.first, startsWith('Processing 003 has started'));
     expect(speaker.spoken.last, '003 is ready. Start a session to practise it.');
     expect(installed, 1);
@@ -91,7 +99,7 @@ void main() {
       {'state': 'failed', 'message': 'the file has no audio track'},
     ];
 
-    await controller().processSharedFile(File('assets/packs/gettysburg/clips/003.mp3'));
+    await controller().processSharedFile(await sharedCopy());
 
     expect(speaker.spoken.last, 'Processing 003 failed: the file has no audio track.');
     expect(installed, 0);
@@ -101,7 +109,7 @@ void main() {
   test('a download that breaks halfway leaves no pack folder behind', () async {
     service.missingClips.add('005.mp3');
 
-    await controller().processSharedFile(File('assets/packs/gettysburg/clips/003.mp3'));
+    await controller().processSharedFile(await sharedCopy());
 
     expect(speaker.spoken.last, 'The server answered 404.');
     expect(root.listSync(), isEmpty);
@@ -116,11 +124,10 @@ void main() {
 
   test('says so aloud when the server cannot be reached', () async {
     final dead = await FakeService.start();
-    final url = dead.url;
+    final address = dead.url.toString();
     await dead.stop();
 
-    await controller(url: url).processSharedFile(
-        File('assets/packs/gettysburg/clips/003.mp3'));
+    await controller(address: address).processSharedFile(await sharedCopy());
 
     expect(speaker.spoken.single, 'Could not reach the server.');
   });
@@ -132,5 +139,68 @@ void main() {
     await controller().syncPacks();
     expect(speaker.spoken.last, 'Your phone already has every pack.');
     expect(installed, 1);
+  });
+
+  // Review finding: failures a learner could not see must still be spoken.
+  group('failures are spoken, never thrown', () {
+    const hint = ' Check the server address in settings.';
+
+    test('an address typed without http://', () async {
+      await controller(address: '192.168.1.20:8765').readLibraryAloud();
+
+      expect(speaker.spoken.single,
+          'The server address must start with http:// and name the computer.$hint');
+    });
+
+    test('a connection that dies while the answer is being read', () async {
+      service.dropLibraryBody = true;
+
+      await controller().readLibraryAloud();
+
+      expect(speaker.spoken.single, 'The connection to the server broke.$hint');
+    });
+
+    test('an answer that is not JSON', () async {
+      service.libraryBody = '<html>Bad gateway</html>';
+
+      await controller().readLibraryAloud();
+
+      expect(speaker.spoken.single,
+          'The server sent an answer the app could not read.$hint');
+    });
+  });
+
+  test('a library item the server already made is downloaded, not processed again',
+      () async {
+    service.jobSteps = [
+      {'state': 'failed', 'message': 'processing must not run'},
+    ];
+    const item = LibraryItem(
+        id: 'gettysburg', title: 'Gettysburg Address', minutes: 2, packId: 'gettysburg-sample');
+
+    await controller().processLibraryItem(item);
+
+    expect(speaker.spoken, [
+      'Downloading Gettysburg Address.',
+      'Gettysburg Address is ready. Start a session to practise it.',
+    ]);
+    expect(await File('${root.path}/gettysburg-sample/manifest.json').exists(), isTrue);
+  });
+
+  test('the phone copy of a shared file is deleted once the job ends', () async {
+    final copy = await sharedCopy('shared.mp3');
+    final other = await Directory.systemTemp.createTemp('packs-other');
+    addTearDown(() => other.delete(recursive: true));
+    final c = ServiceController(
+      client: ServiceClient(service.url.toString(), testToken),
+      speaker: speaker,
+      packsRoot: () async => other,
+      pollEvery: const Duration(milliseconds: 10),
+    );
+
+    await c.processSharedFile(copy);
+
+    expect(await copy.exists(), isFalse);
+    expect(service.uploads.single.filename, 'shared.mp3');
   });
 }

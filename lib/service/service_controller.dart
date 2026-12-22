@@ -60,15 +60,36 @@ class ServiceController {
     }
   }
 
-  Future<void> processLibraryItem(LibraryItem item) => _run(
-        item.title,
-        () => client.processLibraryItem(item.id),
-      );
+  /// A recording the service already turned into a pack is downloaded as is;
+  /// otherwise it is processed first.
+  Future<void> processLibraryItem(LibraryItem item) async {
+    final packId = item.packId;
+    if (packId == null) {
+      return _run(item.title, () => client.processLibraryItem(item.id));
+    }
+    try {
+      await _say('Downloading ${item.title}.');
+      await _install(packId);
+      await _say('${item.title} is ready. Start a session to practise it.');
+    } on ServiceException catch (e) {
+      await _say('${e.message}.');
+    }
+  }
 
-  Future<void> processSharedFile(File file) => _run(
-        _titleOf(file),
-        () => client.upload(file, _titleOf(file)),
-      );
+  /// Uploads a shared file. The phone's copy is deleted afterwards, whatever
+  /// the outcome, because the service keeps the recording only as long as it
+  /// needs it and the cache would otherwise fill with videos.
+  Future<void> processSharedFile(File file) async {
+    try {
+      await _run(_titleOf(file), () => client.upload(file, _titleOf(file)));
+    } finally {
+      try {
+        await file.delete();
+      } on FileSystemException {
+        // The cache is cleared by Android anyway.
+      }
+    }
+  }
 
   static String _titleOf(File f) {
     final name = f.uri.pathSegments.last;

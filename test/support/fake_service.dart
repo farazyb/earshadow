@@ -38,6 +38,11 @@ class FakeService {
   final missingClips = <String>{};
   var _polls = 0;
 
+  /// What /library answers instead of the list: a body that is not JSON, or a
+  /// connection that dies halfway through the body.
+  String? libraryBody;
+  var dropLibraryBody = false;
+
   Uri get url => Uri.parse('http://127.0.0.1:${_server.port}/');
 
   static Future<FakeService> start() async {
@@ -68,7 +73,16 @@ class FakeService {
       res.write(jsonEncode(body));
     }
 
-    if (path == '/library') {
+    if (path == '/library' && dropLibraryBody) {
+      final socket = await res.detachSocket(writeHeaders: false);
+      socket.write('HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n'
+          'content-length: 1000\r\n\r\n[{"id":');
+      await socket.flush();
+      socket.destroy();
+      return;
+    } else if (path == '/library' && libraryBody != null) {
+      res.write(libraryBody);
+    } else if (path == '/library') {
       json(_library);
     } else if (path.startsWith('/library/') && path.endsWith('/process')) {
       _polls = 0;

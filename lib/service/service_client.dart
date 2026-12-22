@@ -62,49 +62,83 @@ class ServiceException implements Exception {
 
 /// Talks to the processing service (`service/` in this repository).
 class ServiceClient {
-  ServiceClient(this.base, this.token, {HttpClient? http})
+  ServiceClient(this.address, this.token, {HttpClient? http})
       : _http = http ?? HttpClient();
 
-  final Uri base;
+  /// The address as typed; checked on each request so a typo is spoken, not thrown.
+  final String address;
   final String token;
   final HttpClient _http;
+
+  Uri _resolve(String path) {
+    final base = Uri.tryParse(address.trim());
+    if (base == null ||
+        !(base.scheme == 'http' || base.scheme == 'https') ||
+        base.host.isEmpty) {
+      throw ServiceException(
+          'The server address must start with http:// and name the computer');
+    }
+    return base.resolve(path);
+  }
+
+  /// Runs one request-and-read step and turns every way it can fail into a
+  /// [ServiceException], because each message is spoken to a learner who may
+  /// not be looking at the screen.
+  Future<T> _guard<T>(Future<T> Function() step) async {
+    try {
+      return await step();
+    } on ServiceException {
+      rethrow;
+    } on SocketException {
+      throw ServiceException('Could not reach the server');
+    } on TimeoutException {
+      throw ServiceException('The server did not answer in time');
+    } on TlsException {
+      throw ServiceException('The secure connection to the server failed');
+    } on HttpException {
+      throw ServiceException('The connection to the server broke');
+    } on FileSystemException {
+      throw ServiceException('The phone could not read or save the file');
+    } on FormatException {
+      throw ServiceException('The server sent an answer the app could not read');
+    } on TypeError {
+      throw ServiceException('The server sent an answer the app could not read');
+    } on ArgumentError {
+      throw ServiceException('The server address is not valid');
+    }
+  }
 
   Future<HttpClientResponse> _send(
     String method,
     String path, {
     Future<void> Function(HttpClientRequest)? body,
   }) async {
-    try {
-      final req = await _http
-          .openUrl(method, base.resolve(path))
-          .timeout(const Duration(seconds: 15));
-      req.headers.set('Authorization', 'Bearer $token');
-      if (body != null) await body(req);
-      final res = await req.close().timeout(const Duration(minutes: 30));
-      if (res.statusCode == 401) {
-        await res.drain<void>();
-        throw ServiceException('The server did not accept the access token');
-      }
-      if (res.statusCode == 403) {
-        await res.drain<void>();
-        throw ServiceException('The server only answers on a private network');
-      }
-      if (res.statusCode >= 400) {
-        await res.drain<void>();
-        throw ServiceException('The server answered ${res.statusCode}');
-      }
-      return res;
-    } on SocketException {
-      throw ServiceException('Could not reach the server');
-    } on TimeoutException {
-      throw ServiceException('The server did not answer in time');
+    final url = _resolve(path);
+    final req = await _http.openUrl(method, url).timeout(const Duration(seconds: 15));
+    req.headers.set('Authorization', 'Bearer $token');
+    if (body != null) await body(req);
+    final res = await req.close().timeout(const Duration(minutes: 30));
+    if (res.statusCode == 401) {
+      await res.drain<void>();
+      throw ServiceException('The server did not accept the access token');
     }
+    if (res.statusCode == 403) {
+      await res.drain<void>();
+      throw ServiceException('The server only answers on a private network');
+    }
+    if (res.statusCode >= 400) {
+      await res.drain<void>();
+      throw ServiceException('The server answered ${res.statusCode}');
+    }
+    return res;
   }
 
   Future<dynamic> _json(String method, String path,
-      {Future<void> Function(HttpClientRequest)? body}) async {
-    final res = await _send(method, path, body: body);
-    return jsonDecode(await res.transform(utf8.decoder).join());
+      {Future<void> Function(HttpClientRequest)? body}) {
+    return _guard(() async {
+      final res = await _send(method, path, body: body);
+      return jsonDecode(await res.transform(utf8.decoder).join());
+    });
   }
 
   Future<List<LibraryItem>> library() async {
@@ -125,7 +159,7 @@ class ServiceClient {
   }
 
   /// Sends a recording or video; the service strips the picture.
-  Future<ServiceJob> upload(File file, String title) async {
+  Future<ServiceJob> upload(File file, String title) => _guard(() async {
     final boundary = 'shadowing-${DateTime.now().microsecondsSinceEpoch}';
     final name = file.uri.pathSegments.last.replaceAll('"', '_');
     final head = utf8.encode(
@@ -144,12 +178,12 @@ class ServiceClient {
       await req.addStream(file.openRead());
       req.add(tail);
     }) as Map<String, dynamic>);
-  }
+  });
 
   /// Downloads a pack into `<root>/<packId>`. The pack is fetched into a
   /// scratch folder first and renamed into place, so a dropped connection
   /// never leaves a pack that is listed but cannot play.
-  Future<void> downloadPack(String packId, Directory root) async {
+  Future<void> downloadPack(String packId, Directory root) => _guard(() async {
     final manifestText = await (await _send('GET', '/packs/$packId/manifest.json'))
         .transform(utf8.decoder)
         .join();
@@ -171,7 +205,7 @@ class ServiceClient {
       if (await scratch.exists()) await scratch.delete(recursive: true);
       rethrow;
     }
-  }
+  });
 
   void close() => _http.close(force: true);
 }
