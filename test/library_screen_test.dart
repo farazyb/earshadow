@@ -11,10 +11,11 @@ import 'package:screenless_shadowing/ui/library_screen.dart';
 import 'support/fake_service.dart';
 
 /// The screen's HTTP chain hops between real I/O and the test's fake clock, so
-/// alternate real waiting with pumping until the chain has run to its end.
-Future<void> settle(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+/// alternate real waiting with pumping until [done] holds (or 30 s pass).
+Future<void> settle(WidgetTester tester, bool Function() done) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 30));
+  while (!done() && DateTime.now().isBefore(deadline)) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
   }
 }
@@ -50,7 +51,11 @@ void main() {
         saveSettings: (_, _) async {},
       ),
     ));
-    await settle(tester);
+    await settle(
+      tester,
+      () =>
+          find.textContaining('Make a pack from').evaluate().isNotEmpty,
+    );
 
     expect(find.bySemanticsLabel('Read the library aloud'), findsOneWidget);
     expect(
@@ -61,7 +66,7 @@ void main() {
     expect(find.bySemanticsLabel('Access token'), findsOneWidget);
 
     await tester.tap(find.text('Read the library aloud'));
-    await settle(tester);
+    await settle(tester, () => speaker.spoken.isNotEmpty);
 
     expect(speaker.spoken.single, startsWith('The library has 2 recordings. 1: Declaration'));
     expect(find.textContaining('The library has 2 recordings'), findsOneWidget);
