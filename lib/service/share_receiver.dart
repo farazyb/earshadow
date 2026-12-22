@@ -14,8 +14,10 @@ class ShareReceiver {
 
   final MethodChannel _channel;
   FutureOr<void> Function(File)? _onFile;
-  // A push and a take can name the same copy; it is handled once while in flight.
-  final _inFlight = <String>{};
+  // The activity gives every share its own path, and a push and a take can
+  // both carry it (the channel buffer replays a push sent before listen), so
+  // each path is handled once.
+  final _delivered = <String>{};
 
   void listen(FutureOr<void> Function(File) onFile, {void Function()? onFailed}) {
     _onFile = onFile;
@@ -31,8 +33,7 @@ class ShareReceiver {
   }
 
   void _deliver(String? path) {
-    if (path == null || !_inFlight.add(path)) return;
-    Future<void>.sync(() => _onFile?.call(File(path)))
-        .whenComplete(() => _inFlight.remove(path));
+    if (path == null || !_delivered.add(path)) return;
+    _onFile?.call(File(path));
   }
 }

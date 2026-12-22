@@ -85,6 +85,8 @@ class ServiceController {
     } finally {
       try {
         await file.delete();
+        final folder = file.parent;
+        if (folder.parent.path.endsWith('shared')) await folder.delete();
       } on FileSystemException {
         // The cache is cleared by Android anyway.
       }

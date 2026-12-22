@@ -1,7 +1,6 @@
 // Intent: review finding on share-to-app: one share must be handled once even
 // when MainActivity both pushes the copy and keeps it for takeSharedFile, and
-// a share that arrives while the app is already running must reach Dart.
-import 'dart:async';
+// a second share with the same file name must not be dropped.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -33,35 +32,30 @@ void main() {
             (_) {});
   }
 
-  test('a copy that is both pushed and taken is handled once while in flight',
+  test('a push the channel replays after listen, answered again by the take, is handled once',
       () async {
     final handled = <String>[];
-    final release = Completer<void>();
-    pending = '/cache/shared/talk.mp4';
+    pending = '/cache/shared/a1/talk.mp4';
 
-    ShareReceiver().listen((file) async {
-      handled.add(file.path);
-      await release.future;
-    });
-    await push('/cache/shared/talk.mp4');
+    // The handler returns at once, like the "set the server first" path.
+    ShareReceiver().listen((file) => handled.add(file.path));
+    await push('/cache/shared/a1/talk.mp4');
+    await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(Duration.zero);
 
-    expect(handled, ['/cache/shared/talk.mp4']);
-    release.complete();
+    expect(handled, ['/cache/shared/a1/talk.mp4']);
   });
 
-  test('a share pushed to a running app is delivered, and the same name again later',
+  test('two shares with the same file name have their own paths and are both handled',
       () async {
     final handled = <String>[];
-    final receiver = ShareReceiver();
-    receiver.listen((File file) => handled.add(file.path));
+    ShareReceiver().listen((File file) => handled.add(file.path));
     await Future<void>.delayed(Duration.zero);
 
-    await push('/cache/shared/talk.mp4');
-    await Future<void>.delayed(Duration.zero);
-    await push('/cache/shared/talk.mp4');
+    await push('/cache/shared/a1/talk.mp4');
+    await push('/cache/shared/b2/talk.mp4');
     await Future<void>.delayed(Duration.zero);
 
-    expect(handled, ['/cache/shared/talk.mp4', '/cache/shared/talk.mp4']);
+    expect(handled, ['/cache/shared/a1/talk.mp4', '/cache/shared/b2/talk.mp4']);
   });
 }

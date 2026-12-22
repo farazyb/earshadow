@@ -88,7 +88,10 @@ class MainActivity : AudioServiceActivity() {
                 val col = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (col >= 0 && c.moveToFirst()) name = c.getString(col)
             }
-            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            // One folder per share keeps the display name for the title while two
+            // shares with the same name can never overwrite each other.
+            val dir = File(File(cacheDir, "shared"), java.util.UUID.randomUUID().toString())
+                .apply { mkdirs() }
             val out = File(dir, name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
             contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { input.copyTo(it) }

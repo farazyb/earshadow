@@ -188,7 +188,10 @@ void main() {
   });
 
   test('the phone copy of a shared file is deleted once the job ends', () async {
-    final copy = await sharedCopy('shared.mp3');
+    // MainActivity puts each share in a folder of its own under cache/shared.
+    final folder = await Directory('${inbox.path}/shared/9f2c').create(recursive: true);
+    final copy = await File('assets/packs/gettysburg/clips/003.mp3')
+        .copy('${folder.path}/shared.mp3');
     final other = await Directory.systemTemp.createTemp('packs-other');
     addTearDown(() => other.delete(recursive: true));
     final c = ServiceController(
@@ -201,6 +204,7 @@ void main() {
     await c.processSharedFile(copy);
 
     expect(await copy.exists(), isFalse);
+    expect(await folder.exists(), isFalse);
     expect(service.uploads.single.filename, 'shared.mp3');
   });
 }
