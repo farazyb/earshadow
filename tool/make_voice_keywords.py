@@ -21,6 +21,8 @@ COMMANDS = ["repeat", "next", "back", "skip", "pause", "resume", "stop",
             "where am I", "how am I doing"]
 THRESHOLD = 0.1
 BOOST = 4.0
+# "coach ... go back" in running speech scored as "coach back" at the full boost.
+BOOST_OVERRIDES = {"back": 3.0}
 
 
 def main() -> None:
@@ -31,7 +33,7 @@ def main() -> None:
     for command in COMMANDS:
         tokens = model.encode(f"{WAKE_WORD} {command}".upper(), out_type=str)
         name = f"{WAKE_WORD}_{command.lower().replace(' ', '_')}"
-        lines.append(f"{' '.join(tokens)} :{BOOST} #{THRESHOLD} @{name}")
+        lines.append(f"{' '.join(tokens)} :{BOOST_OVERRIDES.get(command, BOOST)} #{THRESHOLD} @{name}")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 

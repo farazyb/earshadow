@@ -206,7 +206,7 @@ class SherpaCommandListener implements CommandListener {
   /// or keyword file changes, or the old copy would stay in use.
   Future<String> _installModel() async {
     final base = await getApplicationSupportDirectory();
-    final dir = Directory('${base.path}/voice-model-4');
+    final dir = Directory('${base.path}/voice-model-5');
     await dir.create(recursive: true);
     for (final name in _modelAssets) {
       final file = File('${dir.path}/$name');
