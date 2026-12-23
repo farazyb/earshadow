@@ -13,7 +13,10 @@ import 'package:screenless_shadowing/ui/setup_screen.dart';
 import 'support/fakes.dart';
 
 class _Screen {
-  _Screen({this.resumes, this.voiceProblem, this.packsLoaded});
+  _Screen({this.resumes, this.voiceProblem, this.packsLoaded, this.startGate});
+
+  /// Holds start back until completed, as audio setup does.
+  final Completer<void>? startGate;
 
   /// Holds loadPacks back until completed, as a cold start does.
   final Completer<void>? packsLoaded;
@@ -31,6 +34,7 @@ class _Screen {
           },
           start: (p) async {
             started.add(p);
+            await startGate?.future;
             return voiceProblem;
           },
           stop: () async {},
@@ -55,6 +59,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(s.started.map((p) => p.id), ['three']);
+  });
+
+  testWidgets('a shortcut repeated while the session is still starting starts '
+      'it once', (tester) async {
+    final gate = Completer<void>();
+    final s = _Screen(startGate: gate);
+    await tester.pumpWidget(s.build());
+    await tester.pumpAndSettle();
+
+    s.shortcut();
+    await tester.pump();
+    s.shortcut();
+    await tester.pump();
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(s.started.length, 1);
   });
 
   testWidgets('a shortcut while a session runs resumes it, not restarts it',

@@ -100,7 +100,13 @@ class _SetupScreenState extends State<SetupScreen> {
     }
   }
 
+  // A cold start delivers the shortcut more than once while the first start
+  // is still setting up; a second start would initialise audio_service again.
+  bool _starting = false;
+
   Future<void> _start() async {
+    if (_starting) return;
+    _starting = true;
     final pack = _packs!.firstWhere((p) => p.id == _selectedId);
     setState(() {
       _error = null;
@@ -115,6 +121,8 @@ class _SetupScreenState extends State<SetupScreen> {
       });
     } on Object catch (e) {
       setState(() => _error = 'Could not start the session: $e');
+    } finally {
+      _starting = false;
     }
   }
 

@@ -32,7 +32,7 @@ restore_power() {
   adb shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
   adb shell dumpsys battery reset >/dev/null 2>&1 || true
 }
-trap restore_power EXIT
+trap 'flog > "$OUT/flutter-log.txt" 2>&1 || true; restore_power' EXIT
 
 fail() { echo "FAIL: $*" | tee -a "$OUT/result.txt"; exit 1; }
 pass() { echo "PASS: $*" | tee -a "$OUT/result.txt"; }
