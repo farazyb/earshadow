@@ -1,6 +1,8 @@
-// Intent: SCS-8 scoring switch and OpenRouter key on the phone, labelled for
-// TalkBack (AGENTS.md), plus the stored mastery that the gate reads back after
-// the app restarts.
+// Intent: SCS-8 scoring switch, OpenRouter key, pass mark and microphone choice
+// on the phone, labelled for TalkBack (AGENTS.md), with the key kept apart from
+// the other settings; plus the stored mastery that the gate reads back after the
+// app restarts.
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/audio/adapters.dart';
@@ -9,21 +11,44 @@ import 'package:screenless_shadowing/scoring/scoring_settings.dart';
 import 'package:screenless_shadowing/ui/scoring_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _MemoryKeys implements KeyStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String key) async => value = key;
+}
+
 void main() {
-  testWidgets('saves the key and switch, and refuses scoring without a key',
+  testWidgets('saves the settings, refuses a bad pass mark or a missing key',
       (tester) async {
     final semantics = tester.ensureSemantics();
-    final saved = <(String, bool)>[];
+    final saved = <(String, bool, int, bool)>[];
     await tester.pumpWidget(MaterialApp(
       home: ScoringScreen(
         initialKey: '',
         initialEnabled: true,
-        save: (key, enabled) async => saved.add((key, enabled)),
+        initialPassScore: 70,
+        initialPhoneMic: false,
+        save: (key, enabled, pass, mic) async =>
+            saved.add((key, enabled, pass, mic)),
       ),
     ));
 
-    expect(find.bySemanticsLabel('Score my attempts'), findsWidgets);
+    // A tappable node carries the label: the text beside a bare switch would
+    // leave TalkBack reading an unnamed toggle.
+    expect(
+      find.semantics.byPredicate((node) =>
+          node.label == 'Score my attempts' &&
+          node.getSemanticsData().hasAction(SemanticsAction.tap)),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel('OpenRouter key'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pass mark out of 100'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Record with the phone microphone')),
+        findsOneWidget);
 
     await tester.tap(find.text('Save scoring settings'));
     await tester.pump();
@@ -33,29 +58,60 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.enterText(find.byType(TextField), '  sk-or-v1-abc  ');
+    await tester.enterText(find.widgetWithText(TextField, 'Pass mark out of 100'), '120');
+    await tester.enterText(find.widgetWithText(TextField, 'OpenRouter key'), 'sk-or-v1-abc');
     await tester.tap(find.text('Save scoring settings'));
     await tester.pump();
-    expect(saved, [('  sk-or-v1-abc  ', true)]);
+    expect(saved, isEmpty);
+    expect(find.textContaining('The pass mark must be a number'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Pass mark out of 100'), '80');
+    await tester.tap(find.text('Record with the phone microphone'));
+    await tester.tap(find.text('Save scoring settings'));
+    await tester.pump();
+    expect(saved, [('sk-or-v1-abc', true, 80, true)]);
     expect(find.text('Saved. Scoring is on for the next session.'), findsOneWidget);
 
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.obscureText, isTrue);
+    final key = tester.widget<TextField>(find.widgetWithText(TextField, 'OpenRouter key'));
+    expect(key.obscureText, isTrue);
     semantics.dispose();
   });
 
   test('scoring is active only with a saved key and the switch on', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final settings = ScoringSettings(prefs);
+    final keys = _MemoryKeys();
+    var settings = await ScoringSettings.load(prefs, keys);
     expect(settings.active, isFalse);
+    expect(settings.passScore, 70);
+    expect(settings.phoneMic, isFalse);
 
-    await settings.save(key: ' sk-or-v1-abc ', enabled: true);
+    await settings.save(
+        key: ' sk-or-v1-abc ', enabled: true, passScore: 80, phoneMic: true);
+    settings = await ScoringSettings.load(prefs, keys);
     expect(settings.key, 'sk-or-v1-abc');
     expect(settings.active, isTrue);
+    expect(settings.passScore, 80);
+    expect(settings.phoneMic, isTrue);
 
-    await settings.save(key: 'sk-or-v1-abc', enabled: false);
+    await settings.save(
+        key: 'sk-or-v1-abc', enabled: false, passScore: 80, phoneMic: true);
     expect(settings.active, isFalse);
+  });
+
+  test('the key is kept in the key store, never in the preferences', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final keys = _MemoryKeys();
+    final settings = await ScoringSettings.load(prefs, keys);
+
+    await settings.save(
+        key: 'sk-or-v1-abc', enabled: true, passScore: 70, phoneMic: false);
+
+    expect(keys.value, 'sk-or-v1-abc');
+    for (final k in prefs.getKeys()) {
+      expect(prefs.get(k).toString(), isNot(contains('sk-or-v1-abc')));
+    }
   });
 
   test('mastery survives a restart and a pass overrides an earlier skip',

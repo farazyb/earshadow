@@ -89,12 +89,22 @@ class _ShadowingAppState extends State<ShadowingApp> {
   }
 
   Future<void> _openScoring() async {
-    final settings = ScoringSettings(await SharedPreferences.getInstance());
+    final settings = await ScoringSettings.load(
+      await SharedPreferences.getInstance(),
+      SecureKeyStore(),
+    );
     _navigator.currentState?.push(MaterialPageRoute<void>(
       builder: (_) => ScoringScreen(
         initialKey: settings.key,
         initialEnabled: settings.enabled,
-        save: (key, enabled) => settings.save(key: key, enabled: enabled),
+        initialPassScore: settings.passScore,
+        initialPhoneMic: settings.phoneMic,
+        save: (key, enabled, passScore, phoneMic) => settings.save(
+          key: key,
+          enabled: enabled,
+          passScore: passScore,
+          phoneMic: phoneMic,
+        ),
       ),
     ));
   }

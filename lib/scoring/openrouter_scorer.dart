@@ -28,7 +28,7 @@ class OpenRouterScorer implements AttemptScorer {
     this.baseUrl = 'https://openrouter.ai/api/v1',
     this.timeout = const Duration(seconds: 30),
     HttpClient? client,
-  }) : _client = client ?? HttpClient();
+  }) : _client = (client ?? HttpClient())..connectionTimeout = timeout;
 
   static const defaultModel = 'google/gemini-2.5-flash';
 
@@ -62,9 +62,11 @@ class OpenRouterScorer implements AttemptScorer {
         },
       ],
     });
+    HttpClientRequest? request;
     try {
-      final request =
-          await _client.postUrl(Uri.parse('$baseUrl/chat/completions'));
+      // connectionTimeout bounds the lookup and connect; the system's own
+      // limit would leave a weak signal silent for about two minutes.
+      request = await _client.postUrl(Uri.parse('$baseUrl/chat/completions'));
       request.headers
         ..contentType = ContentType.json
         ..set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
@@ -81,6 +83,7 @@ class OpenRouterScorer implements AttemptScorer {
     } on Object catch (e) {
       // Only the error's type goes into the message: a transport error's
       // text can carry the request's address and headers.
+      request?.abort();
       throw ScoringFailure('request failed: ${e.runtimeType}');
     }
   }
@@ -102,10 +105,18 @@ class OpenRouterScorer implements AttemptScorer {
         vocabulary: mark('vocabulary'),
         pronunciation: mark('pronunciation'),
         fluency: mark('fluency'),
+        weakestWord: _word(json['weakestWord']),
       );
     } on Object {
       throw const ScoringFailure('the reply held no usable scores');
     }
+  }
+
+  /// The word is spoken aloud, so anything that is not one short word is dropped.
+  static String? _word(Object? value) {
+    if (value is! String) return null;
+    final word = value.trim();
+    return RegExp(r"^[A-Za-z][A-Za-z'-]{0,29}$").hasMatch(word) ? word : null;
   }
 
   // Models sometimes wrap JSON in a code fence even in JSON mode.
@@ -128,6 +139,7 @@ The attached audio is the learner's attempt. Mark it 0 to 100 on three parts:
 - fluency: how natural the pace, pauses and rhythm were
 
 If the audio holds no speech, or speech unrelated to the sentence, give 0 for all three.
-Answer with only a JSON object: {"vocabulary": n, "pronunciation": n, "fluency": n}
+Also name the one word of the sentence that was least clear or missing, spelled as in the sentence.
+Answer with only a JSON object: {"vocabulary": n, "pronunciation": n, "fluency": n, "weakestWord": "word"}
 ''';
 }

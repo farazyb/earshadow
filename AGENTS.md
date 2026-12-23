@@ -27,7 +27,7 @@ Run all of these before any change is called done:
 3. `pytest` in `service/` (`cd service && python -m pytest`; needs `pip install -r requirements.txt -r requirements-dev.txt` and ffmpeg on `PATH`).
 4. The screen-off session on the Android emulator, with the emulator booted and `flutter build apk --debug` done:
    `tool/screen_off_session.sh 10 <evidence-folder>`
-   (`SCORING=1` runs the scored variant; see `docs/scoring.md`.) It installs the debug APK, starts a session from the setup screen, turns the screen off, sends earbud presses, runs for 10 minutes and checks that the screen stayed off, the foreground service and media session stayed alive and the loop kept going. It exits non-zero on any failed check. A change that cannot affect playback, the service, the manifest or the setup screen may run it with 1 minute instead of 10; say so in the report.
+   (Run it a second time with `SCORING=1` when the change touches scoring, recording, the session service or the engine's gate; see `docs/scoring.md`.) It installs the debug APK, starts a session from the setup screen, turns the screen off, sends earbud presses, runs for 10 minutes and checks that the screen stayed off, the foreground service and media session stayed alive and the loop kept going. It exits non-zero on any failed check. A change that cannot affect playback, the service, the manifest or the setup screen may run it with 1 minute instead of 10; say so in the report.
 
 ## Rules
 

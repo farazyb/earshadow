@@ -28,6 +28,7 @@ class AttemptScore {
     required this.vocabulary,
     required this.pronunciation,
     required this.fluency,
+    this.weakestWord,
   });
 
   /// Accuracy of the words the learner said.
@@ -38,6 +39,9 @@ class AttemptScore {
 
   /// Pace, pauses and smoothness.
   final int fluency;
+
+  /// The word the model found least clear, when it named one.
+  final String? weakestWord;
 
   int get overall => ((vocabulary + pronunciation + fluency) / 3).round();
 
