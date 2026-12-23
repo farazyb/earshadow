@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -35,11 +36,21 @@ class ScoringSettings {
   ScoringSettings._(this._prefs, this._keys, this._key);
 
   /// Reads the saved key once; the getters below are then synchronous.
+  ///
+  /// A failed Keystore read counts as no saved key: it must not stop plain
+  /// practice or the settings screen where the key can be entered again.
   static Future<ScoringSettings> load(
     SharedPreferences prefs,
     KeyStore keys,
-  ) async =>
-      ScoringSettings._(prefs, keys, await keys.read() ?? '');
+  ) async {
+    var key = '';
+    try {
+      key = await keys.read() ?? '';
+    } on Object catch (e) {
+      debugPrint('[scoring] key store unreadable: ${e.runtimeType}');
+    }
+    return ScoringSettings._(prefs, keys, key);
+  }
 
   final SharedPreferences _prefs;
   final KeyStore _keys;
