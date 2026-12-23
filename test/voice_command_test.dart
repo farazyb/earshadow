@@ -121,10 +121,62 @@ void main() {
     });
   });
 
-  test('stop ends the whole session through the stop callback', () async {
-    final r = _Rig();
-    await r.hear(VoiceCommand.stop);
-    expect(r.stopped, 1);
+  // The captain's choice on the misheard-stop question: "Two-step stop: the
+  // first pauses, a second one ends". A stop heard by mistake in voice run 8
+  // ("Coach, back" taken for stop) ended a screen-off session.
+  test('the first stop only pauses and says how to end; the second ends', () {
+    fakeAsync((async) {
+      final r = _Rig();
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+      expect(r.stopped, 0);
+      expect(r.engine.playing, isFalse);
+      expect(r.speaker.spoken.last, 'Paused. Say Coach stop again to end.');
+
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+      expect(r.stopped, 1);
+    });
+  });
+
+  test('resume after the first stop cancels it: the next stop pauses again', () {
+    fakeAsync((async) {
+      final r = _Rig();
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+      r.hear(VoiceCommand.resume);
+      async.elapse(const Duration(seconds: 2));
+      expect(r.engine.playing, isTrue);
+
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+      expect(r.stopped, 0, reason: 'a stop after resume is a first stop');
+      expect(r.engine.playing, isFalse);
+    });
+  });
+
+  test('a pause said after the first stop cancels it: the next stop asks', () {
+    fakeAsync((async) {
+      final r = _Rig();
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+      r.hear(VoiceCommand.pause);
+      async.elapse(const Duration(seconds: 2));
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+
+      expect(r.stopped, 0);
+      expect(r.speaker.spoken.last, 'Paused. Say Coach stop again to end.');
+    });
   });
 
   test('where am I speaks the position and keeps looping the same sentence',

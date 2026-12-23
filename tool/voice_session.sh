@@ -16,7 +16,8 @@
 #      command to be heard,
 #   3. plays "Coach <command>" for all nine commands in two voices and expects
 #      each to be heard once and to act on the session,
-#   4. pauses by voice, uses the shortcut to resume, and stops by voice.
+#   4. pauses by voice, uses the shortcut to resume, and stops by voice, which
+#      takes two stops: the first only pauses.
 # It exits non-zero on any failed check.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -188,13 +189,20 @@ sleep 3
 adb shell dumpsys power | grep -m1 mWakefulness= | tee "$OUT/wakefulness-end.txt"
 grep -q 'mWakefulness=Asleep' "$OUT/wakefulness-end.txt" || fail "screen did not turn off again"
 
-say coach_stop__david_r0.wav coach_stop 'stop index='
+# The first stop only pauses and asks; the session and the microphone live on.
+say coach_stop__david_r0.wav coach_stop 'pause index='
+sleep 3
+adb shell dumpsys activity services "$PKG" > "$OUT/services-after-first-stop.txt"
+grep -q 'isForeground=true' "$OUT/services-after-first-stop.txt"   || fail "the first spoken stop ended the session; it should only pause"
+[ "$(count 'voice stopped')" = 0 ] || fail "the first spoken stop turned the microphone off"
+pass "the first spoken stop paused the session and left the service and microphone running"
+say coach_stop__zira_r0.wav coach_stop 'stop index='
 sleep 5
 adb shell dumpsys activity services "$PKG" > "$OUT/services-after-stop.txt"
 if grep -q 'isForeground=true' "$OUT/services-after-stop.txt"; then
   fail "foreground service still running after a spoken stop"
 fi
 [ "$(count 'voice stopped')" -ge 1 ] || fail "the microphone listener did not report stopping"
-pass "a spoken stop ended the session, the foreground service and the microphone"
+pass "a second spoken stop ended the session, the foreground service and the microphone"
 
 flog > "$OUT/voice-and-session.log"

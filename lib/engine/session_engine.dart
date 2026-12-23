@@ -79,6 +79,7 @@ class SessionEngine {
 
   int get index => _index;
   bool get playing => _playing;
+  bool _stopAsked = false;
   Sentence get current => pack.sentences[_index];
   SessionState get state =>
       SessionState(index: _index, playing: _playing, loops: _loops);
@@ -186,6 +187,7 @@ class SessionEngine {
   }
 
   Future<void> pause() async {
+    _stopAsked = false;
     _log('pause index=$_index');
     await _halt();
     _emit();
@@ -196,6 +198,18 @@ class SessionEngine {
   Future<void> pauseWithCue() async {
     await pause();
     await speaker.speak('Paused.');
+  }
+
+  /// First "stop" pauses and says how to end; the second, while still paused
+  /// by that first one, returns true and the caller ends the session. Playing
+  /// again, or another pause, in between cancels the pending stop. A
+  /// misheard "stop" then costs a pause, not the whole screen-off session.
+  Future<bool> stopOrAsk() async {
+    if (_stopAsked && !_playing) return true;
+    await pause();
+    _stopAsked = true;
+    await speaker.speak('Paused. Say Coach stop again to end.');
+    return false;
   }
 
   Future<void> resume() async {

@@ -41,7 +41,7 @@ void main() {
 
   // Real time on purpose: SessionHandler.stop with a clip mid-play never
   // finishes under fakeAsync (cause not found), but finishes in real time.
-  test('a spoken stop ends the session, the microphone and the app', () async {
+  test('a second spoken stop ends the session, the microphone and the app', () async {
     var appClosed = false;
     final handler = SessionHandler(closeApp: () async => appClosed = true);
     final engine = _engine();
@@ -51,6 +51,10 @@ void main() {
     await handler.listenTo(listener);
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
+    listener.say(VoiceCommand.stop);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(handler.hasSession, isTrue, reason: 'the first stop only pauses');
+    expect(appClosed, isFalse);
     listener.say(VoiceCommand.stop);
     await Future<void>.delayed(const Duration(milliseconds: 200));
 
