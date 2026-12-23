@@ -181,17 +181,12 @@ class PrefsMasteryStore implements MasteryStore {
 
   @override
   Future<void> save(String packId, String sentenceId, Mastery mastery) async {
-    final done = _prefs.getStringList(_key(packId, Mastery.mastered)) ?? [];
-    if (done.contains(sentenceId)) return;
+    // A sentence in both lists reads back as mastered, so a pass after a skip
+    // needs no clean-up of the skipped list.
     final key = _key(packId, mastery);
     final ids = _prefs.getStringList(key) ?? [];
-    if (!ids.contains(sentenceId)) await _prefs.setStringList(key, [...ids, sentenceId]);
-    if (mastery == Mastery.mastered) {
-      final skipped = _key(packId, Mastery.skipped);
-      final was = _prefs.getStringList(skipped) ?? [];
-      if (was.contains(sentenceId)) {
-        await _prefs.setStringList(skipped, was.where((i) => i != sentenceId).toList());
-      }
+    if (!ids.contains(sentenceId)) {
+      await _prefs.setStringList(key, [...ids, sentenceId]);
     }
   }
 }

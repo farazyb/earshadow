@@ -21,6 +21,14 @@ class _MemoryKeys implements KeyStore {
   Future<void> write(String key) async => value = key;
 }
 
+class _BrokenKeys implements KeyStore {
+  @override
+  Future<String?> read() => throw StateError('Keystore unavailable');
+
+  @override
+  Future<void> write(String key) => throw StateError('Keystore unavailable');
+}
+
 void main() {
   testWidgets('saves the settings, refuses a bad pass mark or a missing key',
       (tester) async {
@@ -97,6 +105,18 @@ void main() {
     await settings.save(
         key: 'sk-or-v1-abc', enabled: false, passScore: 80, phoneMic: true);
     expect(settings.active, isFalse);
+  });
+
+  test('a key store that cannot be read leaves scoring off, not the app broken',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    final settings = await ScoringSettings.load(prefs, _BrokenKeys());
+
+    expect(settings.hasKey, isFalse);
+    expect(settings.active, isFalse);
+    expect(settings.passScore, 70);
   });
 
   test('the key is kept in the key store, never in the preferences', () async {
