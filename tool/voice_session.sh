@@ -48,23 +48,29 @@ shortcut() {
 # checks $3 (an ERE over the session log) appeared once more than before.
 say() {
   local wav="$1" keyword="$2" effect="$3"
-  local heard_before effect_before
+  local heard_before any_before effect_before
   heard_before="$(count "voice heard $keyword")"
+  any_before="$(count 'voice heard')"
   effect_before="$(count "$effect")"
   # A learner whose command was not heard says it again, so each phrase gets
-  # one repeat; the log line says when that happened.
+  # one repeat; the log line says when that happened. A different command
+  # heard fails at once: it already changed or ended the session, so a repeat
+  # would play into the wrong state and hide what was misheard.
   for attempt in 1 2; do
     python "$HERE/inject_speech.py" "$SPEECH/$wav"
     for _ in $(seq 1 25); do
-      [ "$(count "voice heard $keyword")" -gt "$heard_before" ] && break
+      [ "$(count 'voice heard')" -gt "$any_before" ] && break
       sleep 1
     done
-    [ "$(count "voice heard $keyword")" -gt "$heard_before" ] && break
+    [ "$(count 'voice heard')" -gt "$any_before" ] && break
     echo "NOTE: $wav not heard on attempt $attempt" | tee -a "$OUT/result.txt"
   done
-  local heard_after; heard_after="$(count "voice heard $keyword")"
-  [ "$((heard_after - heard_before))" = 1 ] \
-    || fail "$wav: expected $keyword heard once, heard $((heard_after - heard_before)) times"
+  local heard_after any_after
+  heard_after="$(count "voice heard $keyword")"
+  any_after="$(count 'voice heard')"
+  [ "$((any_after - any_before))" = "$((heard_after - heard_before))" ]     || fail "$wav: expected $keyword but heard: $(flog | grep 'voice heard' | tail -$((any_after - any_before)) | tr '
+' ' ')"
+  [ "$((heard_after - heard_before))" = 1 ]     || fail "$wav: expected $keyword heard once, heard $((heard_after - heard_before)) times"
   sleep 4
   [ "$(count "$effect")" -gt "$effect_before" ] \
     || fail "$wav: $keyword was heard but '$effect' never appeared in the session log"
