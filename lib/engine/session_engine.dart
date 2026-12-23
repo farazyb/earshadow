@@ -57,7 +57,7 @@ class SessionEngine {
   int _index = 0;
   int _loops = 0;
   int _totalLoops = 0;
-  int _sentencesDone = 0;
+  final _practised = <int>{};
   bool _playing = false;
   Map<String, Mastery> _mastery = {};
 
@@ -126,7 +126,7 @@ class SessionEngine {
       _log('skip index=$_index');
     }
     if (_index < pack.sentences.length - 1) {
-      _sentencesDone++;
+      _practised.add(_index);
       await _move(command, _index + 1, 'next');
     } else if (!_scoringOn || !await _revisit(command)) {
       _log('next blocked at last index=$_index');
@@ -169,7 +169,7 @@ class SessionEngine {
     final command = await _halt();
     _begin(
       command,
-      '$_sentencesDone of ${pack.sentences.length} sentences practised. '
+      '${_practised.length} of ${pack.sentences.length} sentences practised. '
       '$_loops ${_loops == 1 ? 'play' : 'plays'} of this sentence, '
       '$_totalLoops in this session.',
     );

@@ -206,8 +206,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    'Voice commands are off: $_voiceProblem. '
-                    'The earbud button still works.',
+                    _voiceProblem!,
                     style:
                         TextStyle(color: Theme.of(context).colorScheme.error),
                   ),

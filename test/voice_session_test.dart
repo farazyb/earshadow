@@ -66,10 +66,13 @@ void main() {
     await handler.attach(engine);
     await engine.start();
 
-    final problem = await handler
-        .listenTo(FakeListener(failWith: 'Microphone permission was refused'));
+    final listener = FakeListener(failWith: 'Microphone permission was refused');
+    final problem = await handler.listenTo(listener);
 
+    expect(problem, contains('Voice commands are off'));
     expect(problem, contains('Microphone permission was refused'));
+    expect(problem, isNot(contains('Bad state')));
+    expect(listener.stops, 1, reason: 'a failed start must release the spotter');
     expect(engine.playing, isTrue);
     await handler.stop();
   });

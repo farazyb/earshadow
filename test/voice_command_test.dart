@@ -141,6 +141,31 @@ void main() {
     });
   });
 
+  test('how am I doing counts each sentence once however often it is revisited',
+      () {
+    fakeAsync((async) {
+      final r = _Rig();
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+      for (final c in [
+        VoiceCommand.next,
+        VoiceCommand.back,
+        VoiceCommand.next,
+        VoiceCommand.back,
+        VoiceCommand.next,
+        VoiceCommand.next,
+      ]) {
+        r.hear(c);
+        async.elapse(const Duration(seconds: 3));
+      }
+
+      r.hear(VoiceCommand.howAmIDoing);
+      async.elapse(const Duration(seconds: 3));
+
+      expect(r.speaker.spoken.last, startsWith('2 of 3 sentences practised.'));
+    });
+  });
+
   test('how am I doing counts sentences and plays, and keeps looping', () {
     fakeAsync((async) {
       final r = _Rig();
