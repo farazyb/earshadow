@@ -99,7 +99,9 @@ void main() {
       r.engine.start();
       async.elapse(const Duration(seconds: 3));
       r.hear(VoiceCommand.next);
-      async.elapse(const Duration(seconds: 3));
+      async.elapse(const Duration(seconds: 12));
+      final loopsBeforePause = r.engine.state.loops;
+      expect(loopsBeforePause, greaterThan(0));
 
       r.hear(VoiceCommand.pause);
       async.elapse(const Duration(seconds: 5));
@@ -113,6 +115,8 @@ void main() {
       async.elapse(const Duration(seconds: 1));
       expect(r.engine.playing, isTrue);
       expect(r.engine.index, 1);
+      expect(r.engine.state.loops, loopsBeforePause,
+          reason: 'resume carries on; it does not restart the count');
       expect(r.player.plays.length, playsWhilePaused + 1);
     });
   });

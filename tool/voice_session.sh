@@ -114,17 +114,27 @@ TYPES="$(grep -o 'isForeground=true.* types=0x[0-9a-f]*' "$OUT/services.txt" | h
 [ $(( TYPES & 0x2 )) -ne 0 ] || fail "foreground service type $TYPES lacks the mediaPlayback bit (0x2)"
 pass "the foreground service type $TYPES holds both mediaPlayback and microphone"
 
-# Speech with command words but no wake word must change nothing.
+# Speech with command words but no wake word must change nothing. The decoy
+# sentences are played at all three rates in both voices, twice, because the
+# spotter matches the go-back decoy only some of the time: a clean run says
+# something only when "voice ignored" lines show how often the utterance gate
+# turned a match away.
 HEARD_BEFORE="$(count 'voice heard')"
-python "$HERE/inject_speech.py" \
-  "$SPEECH/bare_next__david_r0.wav" "$SPEECH/bare_stop__david_r0.wav" \
-  "$SPEECH/decoy1__david_r0.wav" "$SPEECH/decoy2__david_r0.wav" \
-  "$SPEECH/decoy3__david_r0.wav" "$SPEECH/decoy1__zira_r0.wav" \
-  "$SPEECH/decoy2__zira_r0.wav" "$SPEECH/decoy3__zira_r0.wav" \
-  "$SPEECH/bare_next__zira_r0.wav" "$SPEECH/bare_stop__zira_r0.wav"
+IGNORED_BEFORE="$(count 'voice ignored')"
+python "$HERE/inject_speech.py"   "$SPEECH/bare_next__david_r0.wav" "$SPEECH/bare_stop__david_r0.wav"   "$SPEECH/bare_next__zira_r0.wav" "$SPEECH/bare_stop__zira_r0.wav"
+for round in 1 2; do
+  for voice in david zira; do
+    for rate in -1 0 2; do
+      for decoy in decoy1 decoy2 decoy3; do
+        python "$HERE/inject_speech.py" "$SPEECH/${decoy}__${voice}_r${rate}.wav"
+      done
+    done
+  done
+done
 sleep 3
-[ "$(count 'voice heard')" = "$HEARD_BEFORE" ] \
-  || fail "a command was heard in speech without the wake word: $(flog | grep 'voice heard' | tail -3)"
+[ "$(count 'voice heard')" = "$HEARD_BEFORE" ]   || fail "a command was heard in speech without the wake word: $(flog | grep 'voice heard' | tail -3)"
+IGNORED=$(( $(count 'voice ignored') - IGNORED_BEFORE ))
+echo "decoy matches the utterance gate rejected: $IGNORED (0 means the spotter never matched a decoy)" | tee -a "$OUT/result.txt"
 pass "command words said in sentences, without the wake word, triggered nothing"
 
 say coach_next__david_r0.wav coach_next 'next index=1'
