@@ -54,11 +54,14 @@ the utterance gate exists.
 `tool/make_voice_speech.ps1 <dir>` (Windows) makes the recordings with the
 Microsoft David and Zira voices: the nine commands behind "Coach", bare command
 words and three decoy sentences, at three speaking rates.
-`python tool/check_voice_offline.py <dir>` replays them through the app's own
+`python tool/check_voice_offline.py <dir> [<clips-dir> ...]` replays them through the app's own
 model and keyword file, after one second of silence at three volumes, and
 prints how many commands match exactly once, every match in speech without a
-wake word, and how many of those the gate would turn away. Both tools need
-nothing from the phone.
+wake word, and how many of those the gate would turn away, using a port of
+the gate's pause rule, room-relative quiet level and limits. Extra folders of
+clips without a wake word, such as the bundled pack's mp3 clips
+(`assets/packs/gettysburg/clips`, decoded with ffmpeg), count every match in
+them as a false trigger. Both tools need nothing from the phone.
 
 ## Emulator proof
 

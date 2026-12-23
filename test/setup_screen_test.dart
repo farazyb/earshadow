@@ -4,12 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
 import 'package:screenless_shadowing/ui/setup_screen.dart';
+import 'package:screenless_shadowing/voice/session_start.dart';
 
 import 'support/fakes.dart';
 
 void main() {
-  testWidgets('names the pack choice and start button, and starts the pack',
-      (tester) async {
+  testWidgets('names the pack choice and start button, and starts the pack', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final started = <Pack>[];
     final pack = threeSentencePack();
@@ -20,7 +22,7 @@ void main() {
           loadPacks: () async => [pack],
           start: (p) async {
             started.add(p);
-            return null;
+            return const SessionStart();
           },
           stop: () async {},
           lastPackId: () async => null,

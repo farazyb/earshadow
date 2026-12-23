@@ -1,21 +1,28 @@
-"""Replays the recorded speech through the app's own keyword model, offline.
+"""Replays recorded speech through the app's own keyword model, offline.
 
-    python tool/check_voice_offline.py <speech-dir>
+    python tool/check_voice_offline.py <speech-dir> [<clips-dir> ...]
 
-<speech-dir> holds the WAV files made by tool/make_voice_speech.ps1. The check
-loads the model and keyword file bundled in assets/voice/ and plays each file
-after one second of silence at three volumes, then reports:
+<speech-dir> holds the WAV files made by tool/make_voice_speech.ps1. Each
+<clips-dir> is a folder of audio clips with no wake word in them, such as a
+pack's clips (assets/packs/gettysburg/clips, mp3): they are decoded with ffmpeg
+and every match in them counts as a false trigger. The check loads the model and
+keyword file bundled in assets/voice/ and plays each file after one second of
+silence at three volumes, then reports:
 
   - commands: "Coach <command>" recordings matched exactly once as that command;
-  - sentence hits: matches in speech that has command words but no wake word,
-    or the wake word inside a sentence, with how far into the speech each came;
+  - sentence hits: matches in speech without the wake word, or with the wake word
+    inside a sentence, with how far into the speech each came;
   - gated: how many of those hits UtteranceGate (lib/audio/utterance_gate.dart)
-    rejects, using the same pause rule and limits.
+    rejects. The pause rule, the room-relative quiet level and the limits are
+    ported from it; keep the constants below in step with that file.
 
-Needs numpy and sherpa-onnx (pip install numpy sherpa-onnx).
+Needs numpy, sherpa-onnx (pip install numpy sherpa-onnx) and, for non-WAV clips,
+ffmpeg on PATH.
 """
+import collections
 import glob
 import pathlib
+import subprocess
 import sys
 import wave
 
@@ -26,7 +33,11 @@ ASSETS = pathlib.Path(__file__).resolve().parent.parent / "assets" / "voice"
 GAINS = (0.25, 0.4, 1.0)
 WINDOW = 1600  # 100 ms at 16 kHz
 PAUSE_WINDOWS = 3
-QUIET_PEAK = 0.03
+LEVEL_WINDOWS = 50
+QUIET_FACTOR = 2.0
+STARTUP_WINDOWS = 20
+STARTUP_QUIET_PEAK = 0.03
+QUIET_FLOOR = 0.01
 SHORT_LIMIT = 1.5
 LONG_LIMIT = 2.5
 LONG_COMMANDS = {"coach_where_am_i", "coach_how_am_i_doing"}
@@ -47,8 +58,15 @@ def spotter():
 
 
 def load(path, gain):
-    with wave.open(path) as w:
-        pcm = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    if path.lower().endswith(".wav"):
+        with wave.open(path) as w:
+            pcm = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    else:
+        raw = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", path, "-f", "s16le", "-ac", "1",
+             "-ar", "16000", "-"],
+            capture_output=True, check=True).stdout
+        pcm = np.frombuffer(raw, dtype=np.int16)
     return pcm.astype(np.float32) / 32768 * gain
 
 
@@ -56,9 +74,16 @@ def hits(ks, x):
     """Every match as (keyword, seconds since the speech it sits in began)."""
     stream = ks.create_stream()
     out, quiet, start = [], PAUSE_WINDOWS, 0
+    recent = collections.deque(maxlen=LEVEL_WINDOWS)
     for i in range(0, len(x), WINDOW):
         chunk = x[i:i + WINDOW]
-        if np.abs(chunk).max() < QUIET_PEAK:
+        peak = np.abs(chunk).max()
+        recent.append(peak)
+        if len(recent) < STARTUP_WINDOWS:
+            quiet_below = STARTUP_QUIET_PEAK
+        else:
+            quiet_below = max(QUIET_FLOOR, QUIET_FACTOR * min(recent))
+        if peak < quiet_below:
             quiet += 1
         else:
             if quiet >= PAUSE_WINDOWS:
@@ -81,7 +106,9 @@ def main():
     silence = np.zeros(16000, np.float32)
     commands = right = 0
     sentence_hits = []
-    for path in sorted(glob.glob(f"{speech}/*.wav")):
+    clips = [p for d in sys.argv[2:] for p in sorted(glob.glob(f"{d}/*.*"))
+             if not p.endswith(".json")]
+    for path in sorted(glob.glob(f"{speech}/*.wav")) + clips:
         name = pathlib.Path(path).name
         for gain in GAINS:
             x = np.concatenate([silence, load(path, gain), silence])
@@ -97,6 +124,7 @@ def main():
     print(f"commands: {right} of {commands} matched exactly once as said")
     for name, gain, k, t in sentence_hits:
         print(f"sentence hit: {name} gain {gain} -> {k} at {t:.1f} s")
+    print(f"pack clips played: {len(clips)}")
     print(f"sentence hits: {len(sentence_hits)}, gated: {len(gated)}")
 
 
