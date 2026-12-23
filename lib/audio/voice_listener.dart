@@ -9,6 +9,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../engine/ports.dart';
 import '../voice/voice_command.dart';
+import 'utterance_gate.dart';
 
 const _modelAssets = [
   'encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx',
@@ -109,6 +110,7 @@ class SherpaCommandListener implements CommandListener {
       samples[i] = view.getInt16(i * 2, Endian.little) / 32768.0;
     }
     _reportLevel(samples);
+    _gate.add(samples);
     _resetAfterSilence(samples);
     // The silence check above may have replaced the stream.
     final live = _stream!;
@@ -119,6 +121,10 @@ class SherpaCommandListener implements CommandListener {
       if (keyword.isEmpty) continue;
       // The spotter keeps matching the same words until it starts over.
       _freshStream();
+      if (!_gate.allows(keyword)) {
+        log?.call('voice ignored $keyword inside a sentence');
+        break;
+      }
       final command = VoiceCommand.fromKeywordName(keyword);
       log?.call('voice heard $keyword');
       if (command != null && !_commands.isClosed) _commands.add(command);
@@ -139,6 +145,7 @@ class SherpaCommandListener implements CommandListener {
   var _windowFill = 0;
   var _quiet = 0;
   var _heardSpeech = false;
+  final _gate = UtteranceGate();
 
   // A new stream, not OnlineStream reset: after a reset the same spotter
   // missed phrases that a new stream catches, in recorded speech replayed
