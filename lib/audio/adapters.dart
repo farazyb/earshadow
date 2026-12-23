@@ -108,11 +108,18 @@ class PrefsProgressStore implements ProgressStore {
 
 /// Records the microphone to a temporary WAV file and returns its bytes.
 class MicAttemptRecorder implements AttemptRecorder {
-  MicAttemptRecorder({AudioRecorder? recorder, this.tempDir})
-      : _recorder = recorder ?? AudioRecorder();
+  MicAttemptRecorder({
+    AudioRecorder? recorder,
+    this.tempDir,
+    this.phoneMic = false,
+  }) : _recorder = recorder ?? AudioRecorder();
 
   final AudioRecorder _recorder;
   final Directory? tempDir;
+
+  /// Records with the phone's own microphone and leaves the earbuds' call
+  /// link alone; otherwise record's default may switch the earbuds to it.
+  final bool phoneMic;
 
   /// Asks for the microphone permission when it is not granted yet.
   Future<bool> ensurePermission() => _recorder.hasPermission();
@@ -121,10 +128,16 @@ class MicAttemptRecorder implements AttemptRecorder {
   Future<void> start() async {
     final dir = tempDir ?? await getTemporaryDirectory();
     await _recorder.start(
-      const RecordConfig(
+      RecordConfig(
         encoder: AudioEncoder.wav,
         sampleRate: 16000,
         numChannels: 1,
+        androidConfig: phoneMic
+            ? const AndroidRecordConfig(
+                manageBluetooth: false,
+                audioSource: AndroidAudioSource.mic,
+              )
+            : const AndroidRecordConfig(),
       ),
       path: '${dir.path}/attempt.wav',
     );

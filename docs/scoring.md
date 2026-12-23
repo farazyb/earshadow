@@ -4,18 +4,18 @@ With scoring on, each practice loop of a sentence becomes: the clip plays, the p
 
 ## What is sent where
 
-The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-2.5-flash` by default, answers with three marks from 0 to 100: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average.
+The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-2.5-flash` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails.
 
 The model judges against the sentence's text, not against the reference audio, and its marks vary between tries. It is rougher than a per-sound scorer; it gates progress and is not a measurement. A recording with no speech in it (peak under 0.5% of full scale) is never sent: the phone says it did not hear the learner.
 
-The recording is deleted from the phone as soon as it is read. The key is kept in the app's private preferences and goes only to OpenRouter. At the default model, a session of an hour a day costs about 2 to 4 US dollars a month.
+The recording is deleted from the phone as soon as it is read. The key is kept in Keystore-backed secure storage on the phone, outside Android's backups, and goes only to OpenRouter. A key preset at build time with `--dart-define` is readable in the APK, so it is only for the stand-in check. At the default model, a session of an hour a day costs about 2 to 4 US dollars a month.
 
 ## The gate
 
-A sentence passes at an overall score of 70. The gate is soft:
+A sentence passes at the pass mark, 70 by default and settable from 40 to 95. The gate is soft:
 
-- Pass: the sentence is stored as mastered, the phone says the score and moves to the next sentence. Passing the last sentence stops the session.
-- Miss: the phone says the score and the weakest part, and the sentence loops again.
+- Pass: the sentence is stored as mastered, the phone says the score and moves to the next sentence not yet mastered. When none is left ahead, it says how many sentences were skipped and goes back to the first of them; when none were skipped, passing ends the session.
+- Miss: the phone says the score and the word that was unclear (or the weakest part when the model names no word), and the sentence loops again.
 - Next on a sentence not passed refuses once ("Not mastered yet. Press next again to skip."). A second next straight after, with no other command between, skips it and stores it as skipped. A later pass turns skipped into mastered.
 - Back and repeat are never gated. Next on a mastered sentence moves on at once.
 - A scoring failure (no network, refused key) is spoken and the loop carries on; the learner can still skip.
@@ -24,7 +24,9 @@ Mastery lives in the app's preferences per pack (`mastery.mastered.<pack>` and `
 
 ## Setup
 
-Open Scoring settings on the setup screen, paste the OpenRouter key and leave the switch on. Scoring starts with the next session. A build can preset the key with `--dart-define=OPENROUTER_KEY=...`.
+Open Scoring settings on the setup screen, paste the OpenRouter key, set the pass mark if 70 does not suit and leave the switch on. Scoring starts with the next session. "Record with the phone microphone" records with the phone's own microphone and keeps the earbuds out of call mode; the default uses whichever microphone Android picks, which is the earbuds' when they are connected.
+
+Without signal an attempt is spoken as not scored and the sentence stays locked; the learner can skip it. Word matching on the phone is not built.
 
 ## Microphone
 

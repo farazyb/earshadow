@@ -232,4 +232,70 @@ void main() {
       expect(r.scorer.scored, isEmpty);
     });
   });
+  test('a refused next does not stay armed once the sentence is passed', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt, weakAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+      r.engine.next();
+      // The attempt on sentence 1 passes while the refusal is armed.
+      async.elapse(const Duration(seconds: 9));
+      expect(r.engine.index, 1);
+
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(r.speaker.spoken.last, 'Not mastered yet. Press next again to skip.');
+      expect(r.engine.index, 1);
+    });
+  });
+
+  test('a miss speaks the word the model found unclear', () {
+    fakeAsync((async) {
+      const unclear = AttemptScore(
+        vocabulary: 70,
+        pronunciation: 48,
+        fluency: 68,
+        weakestWord: 'through',
+      );
+      final r = _Rig([unclear]);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(
+        r.speaker.spoken.last,
+        'Score 62. The word through was unclear. Try again.',
+      );
+    });
+  });
+
+  test('at the end of the pack the skipped sentences come back, then it ends',
+      () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.store.indexes['three'] = 1;
+      r.mastery.saved['three'] = {'s1': Mastery.skipped, 's2': Mastery.mastered};
+      r.engine.start();
+      // The resume cue, then s2 is mastered already so the loop would only
+      // practise it; go to the last sentence and pass it.
+      async.elapse(const Duration(seconds: 3));
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      expect(r.engine.index, 2);
+      async.elapse(const Duration(seconds: 2 + 3 + 3 + 1));
+
+      expect(
+        r.speaker.spoken.last,
+        'Score 85. Passed. You skipped 1 sentence. Sentence 1.',
+      );
+      expect(r.engine.index, 0);
+
+      async.elapse(const Duration(seconds: 2 + 3 + 3 + 1 + 1));
+      expect(
+        r.speaker.spoken.last,
+        'Score 85. Passed. That was the last sentence.',
+      );
+      expect(r.mastery.saved['three']!['s1'], Mastery.mastered);
+    });
+  });
 }

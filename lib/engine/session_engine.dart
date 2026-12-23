@@ -105,9 +105,10 @@ class SessionEngine {
     }
     if (_locked) {
       if (!confirmed) {
-        _skipPending = true;
         _log('next refused index=$_index not mastered');
         _begin('Not mastered yet. Press next again to skip.');
+        // After _begin, which clears the flag for every other way of starting.
+        _skipPending = true;
         return;
       }
       await _remember(current, Mastery.skipped);
@@ -173,6 +174,7 @@ class SessionEngine {
 
   void _begin(String? cue) {
     final generation = ++_generation;
+    _skipPending = false;
     _playing = true;
     _emit();
     unawaited(_run(generation, cue));
@@ -252,23 +254,49 @@ class SessionEngine {
     _log('scored index=$_index overall=$overall v=${score.vocabulary} '
         'p=${score.pronunciation} f=${score.fluency}');
     if (overall < s.passScore) {
+      final word = score.weakestWord;
       await speaker.speak(
-        'Score $overall. Work on ${score.weakest}. Try again.',
+        'Score $overall. '
+        '${word != null ? 'The word $word was unclear.' : 'Work on ${score.weakest}.'}'
+        ' Try again.',
       );
       return !live();
     }
     await _remember(sentence, Mastery.mastered);
     if (!live()) return true;
-    if (_index == pack.sentences.length - 1) {
-      _log('pack finished index=$_index');
-      _generation++;
-      _playing = false;
-      _emit();
-      await speaker.speak('Score $overall. Passed. That was the last sentence.');
+    final lead = 'Score $overall. Passed. ';
+    final ahead = _firstUnmasteredAfter(_index);
+    if (ahead != null) {
+      await _move(ahead, 'passed', lead);
       return true;
     }
-    await _move(_index + 1, 'passed', 'Score $overall. Passed. ');
+    // The end of the pack: go back for the sentences that were skipped.
+    final skipped = [
+      for (var i = 0; i < pack.sentences.length; i++)
+        if (_mastery[pack.sentences[i].id] == Mastery.skipped) i,
+    ];
+    if (skipped.isNotEmpty) {
+      final n = skipped.length;
+      await _move(
+        skipped.first,
+        'revisit',
+        '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
+      );
+      return true;
+    }
+    _log('pack finished index=$_index');
+    _generation++;
+    _playing = false;
+    _emit();
+    await speaker.speak('${lead}That was the last sentence.');
     return true;
+  }
+
+  int? _firstUnmasteredAfter(int index) {
+    for (var i = index + 1; i < pack.sentences.length; i++) {
+      if (_mastery[pack.sentences[i].id] != Mastery.mastered) return i;
+    }
+    return null;
   }
 
   void _emit() {

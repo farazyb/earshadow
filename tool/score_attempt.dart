@@ -1,10 +1,12 @@
 // Scores two real recordings against one sentence through the real OpenRouter
-// model, to see the scorer separate a right attempt from a wrong one.
+// models, several times each, to see how far the marks spread and whether the
+// pass mark separates a right attempt from a wrong one.
 //
-//   OPENROUTER_KEY=... dart run tool/score_attempt.dart [model]
+//   OPENROUTER_KEY=... dart run tool/score_attempt.dart [repeats] [model...]
 //
 // The right attempt is the sample pack's clip of the sentence; the wrong one
-// is its clip of a different sentence. Needs ffmpeg on PATH. Two requests.
+// is its clip of a different sentence. Needs ffmpeg on PATH. Makes
+// 2 x repeats requests per model (default 3 repeats, the default model).
 import 'dart:convert';
 import 'dart:io';
 
@@ -38,17 +40,27 @@ Future<void> main(List<String> args) async {
     durationMs: first['durationMs'] as int,
     words: const [],
   );
-  final scorer = OpenRouterScorer(
-    apiKey: key,
-    model: args.isEmpty ? OpenRouterScorer.defaultModel : args.first,
-  );
-  for (final (label, clip) in [
-    ('right sentence', '$dir/clips/001.mp3'),
-    ('wrong sentence', '$dir/clips/003.mp3'),
-  ]) {
-    final score = await scorer.score(sentence, await wavOf(clip));
-    stdout.writeln('$label: overall ${score.overall} '
-        '(vocabulary ${score.vocabulary}, pronunciation ${score.pronunciation}, '
-        'fluency ${score.fluency})');
+  final repeats = args.isEmpty ? 3 : int.parse(args.first);
+  final models = args.length > 1
+      ? args.sublist(1)
+      : [OpenRouterScorer.defaultModel];
+  final clips = {
+    'right sentence': await wavOf('$dir/clips/001.mp3'),
+    'wrong sentence': await wavOf('$dir/clips/003.mp3'),
+  };
+  for (final model in models) {
+    final scorer = OpenRouterScorer(apiKey: key, model: model);
+    for (final MapEntry(key: label, value: wav) in clips.entries) {
+      final overall = <int>[];
+      final words = <String?>[];
+      for (var i = 0; i < repeats; i++) {
+        final score = await scorer.score(sentence, wav);
+        overall.add(score.overall);
+        words.add(score.weakestWord);
+      }
+      overall.sort();
+      stdout.writeln('$model, $label: overall $overall '
+          '(range ${overall.first} to ${overall.last}), weakest words $words');
+    }
   }
 }

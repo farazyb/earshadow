@@ -35,10 +35,12 @@ class SessionLauncher {
 
   Future<void> start(Pack pack) async {
     final prefs = await SharedPreferences.getInstance();
-    final recorder = MicAttemptRecorder();
     // Asked before the service starts: see [MicrophoneDenied].
-    if (!await recorder.ensurePermission()) throw const MicrophoneDenied();
-    final settings = ScoringSettings(prefs);
+    if (!await MicAttemptRecorder().ensurePermission()) {
+      throw const MicrophoneDenied();
+    }
+    final settings = await ScoringSettings.load(prefs, SecureKeyStore());
+    final recorder = MicAttemptRecorder(phoneMic: settings.phoneMic);
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,
       config: const AudioServiceConfig(
@@ -61,6 +63,7 @@ class SessionLauncher {
                 baseUrl: settings.baseUrl ?? 'https://openrouter.ai/api/v1',
               ),
               mastery: PrefsMasteryStore(prefs),
+              passScore: settings.passScore,
             )
           : null,
       log: (m) => debugPrint('[session] $m'),

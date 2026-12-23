@@ -183,6 +183,11 @@ adb shell dumpsys power | grep -m1 mWakefulness= | tee "$OUT/wakefulness-end.txt
 grep -q 'mWakefulness=Asleep' "$OUT/wakefulness-end.txt" || fail "screen woke during the session"
 adb shell dumpsys activity services "$PKG" > "$OUT/services.txt"
 grep -q 'isForeground=true' "$OUT/services.txt" || fail "foreground service not running at the end"
+# Android silences a background microphone unless the foreground service holds
+# the microphone type (0x80), so a recording alone proves nothing.
+FGS_TYPES="$(grep -o 'types=0x[0-9a-f]*' "$OUT/services.txt" | head -1 | cut -c7-)"
+[ -n "$FGS_TYPES" ] && [ $((FGS_TYPES & 0x80)) -ne 0 ] || fail "foreground service lacks the microphone type (types=${FGS_TYPES:-none})"
+pass "foreground service holds the microphone type ($FGS_TYPES)"
 adb shell dumpsys media_session > "$OUT/media_session.txt"
 grep -q "$PKG" "$OUT/media_session.txt" || fail "media session gone at the end"
 session_log > "$OUT/session.log"
