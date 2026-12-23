@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../pack/pack.dart';
+import '../voice/session_start.dart';
 
 /// The app's one screen: choose a pack, start the session.
 ///
@@ -24,7 +25,7 @@ class SetupScreen extends StatefulWidget {
   final Future<List<Pack>> Function() loadPacks;
 
   /// Starts the session and returns why voice control is off, if it is.
-  final Future<String?> Function(Pack) start;
+  final Future<SessionStart> Function(Pack) start;
   final Future<void> Function() stop;
   final Future<String?> Function() lastPackId;
 
@@ -53,6 +54,7 @@ class _SetupScreenState extends State<SetupScreen> {
   bool _running = false;
   String? _error;
   String? _voiceProblem;
+  bool _screenOffSafe = true;
   bool _shortcutWaiting = false;
 
   @override
@@ -113,11 +115,12 @@ class _SetupScreenState extends State<SetupScreen> {
       _voiceProblem = null;
     });
     try {
-      final voiceProblem = await widget.start(pack);
+      final started = await widget.start(pack);
       if (!mounted) return;
       setState(() {
         _running = true;
-        _voiceProblem = voiceProblem;
+        _voiceProblem = started.voiceProblem;
+        _screenOffSafe = started.screenOffSafe;
       });
     } on Object catch (e) {
       setState(() => _error = 'Could not start the session: $e');
@@ -131,6 +134,7 @@ class _SetupScreenState extends State<SetupScreen> {
     setState(() {
       _running = false;
       _voiceProblem = null;
+      _screenOffSafe = true;
     });
   }
 
@@ -196,8 +200,9 @@ class _SetupScreenState extends State<SetupScreen> {
               if (_running)
                 Semantics(
                   liveRegion: true,
-                  child: const Text(
-                    'Session running. You can turn the screen off. '
+                  child: Text(
+                    'Session running. '
+                    '${_screenOffSafe ? 'You can turn the screen off. ' : ''}'
                     'Earbud button: one press repeats, two press next, '
                     'three press back.',
                   ),
