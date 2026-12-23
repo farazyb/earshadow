@@ -15,6 +15,7 @@ class SetupScreen extends StatefulWidget {
     required this.stop,
     required this.lastPackId,
     this.openLibrary,
+    this.openScoring,
     this.packsChanged,
   });
 
@@ -25,6 +26,9 @@ class SetupScreen extends StatefulWidget {
 
   /// Opens the library and server screen; the button is left out when null.
   final VoidCallback? openLibrary;
+
+  /// Opens the scoring settings screen; the button is left out when null.
+  final VoidCallback? openScoring;
 
   /// Fires when a pack was downloaded, so the list reloads.
   final Listenable? packsChanged;
@@ -156,6 +160,13 @@ class _SetupScreenState extends State<SetupScreen> {
                 OutlinedButton(
                   onPressed: widget.openLibrary,
                   child: const Text('Library and server'),
+                ),
+              ],
+              if (widget.openScoring != null && !_running) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: widget.openScoring,
+                  child: const Text('Scoring settings'),
                 ),
               ],
               const SizedBox(height: 16),

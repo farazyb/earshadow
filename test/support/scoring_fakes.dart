@@ -1,0 +1,71 @@
+import 'package:screenless_shadowing/engine/ports.dart';
+import 'package:screenless_shadowing/pack/pack.dart';
+
+/// Hands out a short recording per attempt, or throws when told the
+/// microphone is unusable.
+class FakeRecorder implements AttemptRecorder {
+  FakeRecorder({this.broken = false});
+
+  final bool broken;
+  var recording = false;
+  var started = 0;
+  var cancelled = 0;
+
+  @override
+  Future<void> start() async {
+    if (broken) throw StateError('no microphone');
+    recording = true;
+    started++;
+  }
+
+  @override
+  Future<List<int>?> stop() async {
+    recording = false;
+    return const [1, 2, 3, 4];
+  }
+
+  @override
+  Future<void> cancel() async {
+    if (recording) cancelled++;
+    recording = false;
+  }
+}
+
+/// Answers each attempt from a script of outcomes: an [AttemptScore], or an
+/// exception to throw. Repeats the last outcome when the script runs out.
+class ScriptedScorer implements AttemptScorer {
+  ScriptedScorer(this.outcomes);
+
+  final List<Object> outcomes;
+  final scored = <String>[];
+
+  @override
+  Future<AttemptScore> score(Sentence sentence, List<int> wav) async {
+    scored.add(sentence.id);
+    final next = outcomes.length > 1 ? outcomes.removeAt(0) : outcomes.first;
+    if (next is AttemptScore) return next;
+    throw next;
+  }
+}
+
+class MemoryMastery implements MasteryStore {
+  final saved = <String, Map<String, Mastery>>{};
+
+  @override
+  Future<Map<String, Mastery>> load(String packId) async =>
+      Map.of(saved[packId] ?? {});
+
+  @override
+  Future<void> save(String packId, String sentenceId, Mastery mastery) async {
+    final pack = saved.putIfAbsent(packId, () => {});
+    if (pack[sentenceId] != Mastery.mastered) pack[sentenceId] = mastery;
+  }
+}
+
+/// A pass: marks averaging 85.
+const goodAttempt =
+    AttemptScore(vocabulary: 92, pronunciation: 80, fluency: 83);
+
+/// A miss: marks averaging 62, pronunciation weakest.
+const weakAttempt =
+    AttemptScore(vocabulary: 70, pronunciation: 48, fluency: 68);
