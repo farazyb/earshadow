@@ -2,11 +2,25 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../engine/ports.dart';
 import '../engine/session_engine.dart';
 import '../pack/pack.dart';
+import '../scoring/openrouter_scorer.dart';
+import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
 import 'queued_speaker.dart';
 import 'session_handler.dart';
+
+/// The microphone permission is missing, so no session can start: the
+/// service's manifest declares the microphone type, and Android refuses to
+/// raise a foreground service of that type without the permission.
+class MicrophoneDenied implements Exception {
+  const MicrophoneDenied();
+
+  @override
+  String toString() => 'The microphone permission is needed. '
+      'Allow it for this app in the phone settings, then start again.';
+}
 
 /// Starts and stops the one practice session the app runs at a time.
 class SessionLauncher {
@@ -21,6 +35,10 @@ class SessionLauncher {
 
   Future<void> start(Pack pack) async {
     final prefs = await SharedPreferences.getInstance();
+    final recorder = MicAttemptRecorder();
+    // Asked before the service starts: see [MicrophoneDenied].
+    if (!await recorder.ensurePermission()) throw const MicrophoneDenied();
+    final settings = ScoringSettings(prefs);
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,
       config: const AudioServiceConfig(
@@ -34,6 +52,17 @@ class SessionLauncher {
       player: _player,
       speaker: speaker,
       store: PrefsProgressStore(prefs),
+      scoring: settings.active
+          ? Scoring(
+              recorder: recorder,
+              scorer: OpenRouterScorer(
+                apiKey: settings.key,
+                model: settings.model ?? OpenRouterScorer.defaultModel,
+                baseUrl: settings.baseUrl ?? 'https://openrouter.ai/api/v1',
+              ),
+              mastery: PrefsMasteryStore(prefs),
+            )
+          : null,
       log: (m) => debugPrint('[session] $m'),
     );
     await _handler!.attach(engine);

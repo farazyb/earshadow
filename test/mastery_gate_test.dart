@@ -1,0 +1,235 @@
+// Intents: SCS-8 "shadowing scores and the mastery gate", with the captain's gate
+// answer "soft: after passing, or by a confirmed skip marked not yet mastered"
+// and spec 4.1 "only when the system detects a defined proficiency threshold
+// does the application unlock the subsequent chunk".
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:screenless_shadowing/engine/ports.dart';
+import 'package:screenless_shadowing/engine/session_engine.dart';
+
+import 'support/fakes.dart';
+import 'support/scoring_fakes.dart';
+
+class _Rig {
+  _Rig(List<Object> outcomes, {bool brokenMic = false, int pass = 70})
+      : scorer = ScriptedScorer(outcomes),
+        recorder = FakeRecorder(broken: brokenMic) {
+    engine = SessionEngine(
+      pack: threeSentencePack(),
+      player: player,
+      speaker: speaker,
+      store: store,
+      scoring: Scoring(
+        recorder: recorder,
+        scorer: scorer,
+        mastery: mastery,
+        passScore: pass,
+      ),
+    );
+  }
+
+  final player = FakePlayer();
+  final speaker = FakeSpeaker();
+  final store = MemoryStore();
+  final mastery = MemoryMastery();
+  final ScriptedScorer scorer;
+  final FakeRecorder recorder;
+  late final SessionEngine engine;
+}
+
+// Timeline of the first sentence: 2 s start cue, 3 s clip, 3.8 s of recording
+// (clip length plus the 0.8 s gap, as the plain loop waits), then the verdict.
+const _firstVerdict = Duration(seconds: 2 + 3 + 3 + 1);
+
+void main() {
+  test('an attempt at or above the pass mark masters the sentence and moves on',
+      () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.scorer.scored, ['s1']);
+      expect(r.speaker.spoken.last, 'Score 85. Passed. Sentence 2.');
+      expect(r.engine.index, 1);
+      expect(r.store.indexes['three'], 1);
+      expect(r.mastery.saved['three'], {'s1': Mastery.mastered});
+    });
+  });
+
+  test('an attempt below the pass mark names the weakest part and loops again',
+      () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.speaker.spoken.last, 'Score 62. Work on pronunciation. Try again.');
+      expect(r.engine.index, 0);
+      expect(r.mastery.saved, isEmpty);
+
+      async.elapse(const Duration(seconds: 6));
+      expect(r.player.plays, ['s1', 's1']);
+    });
+  });
+
+  test('a score exactly on the pass mark passes', () {
+    fakeAsync((async) {
+      final r = _Rig(
+        [const AttemptScore(vocabulary: 70, pronunciation: 70, fluency: 70)],
+      );
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.engine.index, 1);
+    });
+  });
+
+  test('next on an unpassed sentence refuses once, then a second press skips '
+      'it and marks it skipped', () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      expect(r.speaker.spoken.last, 'Not mastered yet. Press next again to skip.');
+      expect(r.engine.index, 0);
+      expect(r.mastery.saved, isEmpty);
+
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      expect(r.speaker.spoken.last, 'Sentence 2.');
+      expect(r.engine.index, 1);
+      expect(r.mastery.saved['three'], {'s1': Mastery.skipped});
+    });
+  });
+
+  test('another command between two presses of next cancels the pending skip',
+      () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.engine.next();
+      async.elapse(const Duration(seconds: 3));
+      r.engine.repeat();
+      async.elapse(const Duration(seconds: 1));
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(r.engine.index, 0);
+      expect(
+        r.speaker.spoken.where((c) => c.startsWith('Not mastered yet')).length,
+        2,
+      );
+    });
+  });
+
+  test('a sentence passed earlier advances on one press of next', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt, weakAttempt]);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+      expect(r.engine.index, 1);
+
+      r.engine.back();
+      async.elapse(const Duration(seconds: 3));
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(r.engine.index, 1);
+      expect(r.speaker.spoken.last, 'Sentence 2.');
+    });
+  });
+
+  test('a skipped sentence that is later passed is stored as mastered', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      r.engine.back();
+      // Back cue, clip, recording, verdict.
+      async.elapse(const Duration(seconds: 2 + 3 + 3 + 1 + 1));
+
+      expect(r.mastery.saved['three'], {'s1': Mastery.mastered});
+    });
+  });
+
+  test('passing the last sentence stops the loop and says it was the last', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.store.indexes['three'] = 2;
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.speaker.spoken.last, 'Score 85. Passed. That was the last sentence.');
+      expect(r.engine.playing, isFalse);
+      expect(r.mastery.saved['three'], {'s3': Mastery.mastered});
+    });
+  });
+
+  test('a silent attempt is spoken as not heard and the sentence stays locked',
+      () {
+    fakeAsync((async) {
+      final r = _Rig([const AttemptNotHeard()]);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.speaker.spoken.last, 'I did not hear you. Try again.');
+      expect(r.engine.index, 0);
+    });
+  });
+
+  test('a scoring failure is spoken and the session carries on', () {
+    fakeAsync((async) {
+      final r = _Rig([StateError('offline')]);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.speaker.spoken.last, 'Could not score that attempt.');
+      expect(r.engine.index, 0);
+      async.elapse(const Duration(seconds: 6));
+      expect(r.player.plays, ['s1', 's1']);
+    });
+  });
+
+  test('an unusable microphone turns scoring off and next moves on freely', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt], brokenMic: true);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 7));
+      expect(
+        r.speaker.spoken,
+        contains('The microphone is not available. Scoring is off.'),
+      );
+
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      expect(r.engine.index, 1);
+      expect(r.scorer.scored, isEmpty);
+    });
+  });
+
+  test('a command while recording discards the attempt unscored', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 7));
+      expect(r.recorder.recording, isTrue);
+
+      r.engine.pause();
+      async.elapse(const Duration(seconds: 10));
+
+      expect(r.recorder.recording, isFalse);
+      expect(r.recorder.cancelled, 1);
+      expect(r.scorer.scored, isEmpty);
+    });
+  });
+}

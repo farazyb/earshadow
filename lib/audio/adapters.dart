@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/ports.dart';
@@ -99,5 +103,82 @@ class PrefsProgressStore implements ProgressStore {
   @override
   Future<void> saveLastPackId(String packId) async {
     await _prefs.setString(_lastPack, packId);
+  }
+}
+
+/// Records the microphone to a temporary WAV file and returns its bytes.
+class MicAttemptRecorder implements AttemptRecorder {
+  MicAttemptRecorder({AudioRecorder? recorder, this.tempDir})
+      : _recorder = recorder ?? AudioRecorder();
+
+  final AudioRecorder _recorder;
+  final Directory? tempDir;
+
+  /// Asks for the microphone permission when it is not granted yet.
+  Future<bool> ensurePermission() => _recorder.hasPermission();
+
+  @override
+  Future<void> start() async {
+    final dir = tempDir ?? await getTemporaryDirectory();
+    await _recorder.start(
+      const RecordConfig(
+        encoder: AudioEncoder.wav,
+        sampleRate: 16000,
+        numChannels: 1,
+      ),
+      path: '${dir.path}/attempt.wav',
+    );
+  }
+
+  @override
+  Future<List<int>?> stop() async {
+    final path = await _recorder.stop();
+    if (path == null) return null;
+    final file = File(path);
+    try {
+      return await file.readAsBytes();
+    } finally {
+      // The learner's voice is not kept after it is scored.
+      if (await file.exists()) await file.delete();
+    }
+  }
+
+  @override
+  Future<void> cancel() async {
+    if (await _recorder.isRecording()) await _recorder.cancel();
+  }
+}
+
+class PrefsMasteryStore implements MasteryStore {
+  PrefsMasteryStore(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  static String _key(String packId, Mastery m) => 'mastery.${m.name}.$packId';
+
+  @override
+  Future<Map<String, Mastery>> load(String packId) async => {
+        for (final id in _prefs.getStringList(_key(packId, Mastery.skipped)) ??
+            const <String>[])
+          id: Mastery.skipped,
+        for (final id in _prefs.getStringList(_key(packId, Mastery.mastered)) ??
+            const <String>[])
+          id: Mastery.mastered,
+      };
+
+  @override
+  Future<void> save(String packId, String sentenceId, Mastery mastery) async {
+    final done = _prefs.getStringList(_key(packId, Mastery.mastered)) ?? [];
+    if (done.contains(sentenceId)) return;
+    final key = _key(packId, mastery);
+    final ids = _prefs.getStringList(key) ?? [];
+    if (!ids.contains(sentenceId)) await _prefs.setStringList(key, [...ids, sentenceId]);
+    if (mastery == Mastery.mastered) {
+      final skipped = _key(packId, Mastery.skipped);
+      final was = _prefs.getStringList(skipped) ?? [];
+      if (was.contains(sentenceId)) {
+        await _prefs.setStringList(skipped, was.where((i) => i != sentenceId).toList());
+      }
+    }
   }
 }

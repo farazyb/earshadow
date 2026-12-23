@@ -25,6 +25,7 @@ class SessionEngine {
     required this.player,
     required this.speaker,
     required this.store,
+    this.scoring,
     this.log,
     this.shadowGap = const Duration(milliseconds: 800),
   });
@@ -33,6 +34,11 @@ class SessionEngine {
   final ClipPlayer player;
   final CueSpeaker speaker;
   final ProgressStore store;
+
+  /// Null for a plain looping session; otherwise each attempt is recorded and
+  /// scored and a sentence must be passed, or skipped by a confirmed second
+  /// press of next, before the session moves on.
+  final Scoring? scoring;
   final void Function(String)? log;
 
   /// Silence after each play, added to the clip's own length, so the learner
@@ -45,6 +51,15 @@ class SessionEngine {
   int _index = 0;
   int _loops = 0;
   bool _playing = false;
+  Map<String, Mastery> _mastery = {};
+
+  /// False once the microphone proved unusable, so the session carries on as
+  /// a plain loop instead of gating on scores it can never get.
+  bool _scoringOn = false;
+
+  /// Set by a refused next; the following next, with nothing in between,
+  /// skips the sentence.
+  bool _skipPending = false;
 
   /// Bumped by every command; a loop that sees a newer value has been
   /// superseded and must not touch the player again.
@@ -62,10 +77,14 @@ class SessionEngine {
     _index = (saved ?? 0).clamp(0, pack.sentences.length - 1);
     await store.saveLastPackId(pack.id);
     final resumed = saved != null && saved > 0;
-    _log('start pack=${pack.id} index=$_index resumed=$resumed');
+    _scoringOn = scoring != null;
+    if (scoring != null) _mastery = await scoring!.mastery.load(pack.id);
+    _log('start pack=${pack.id} index=$_index resumed=$resumed '
+        'scoring=$_scoringOn');
     _begin(
       '${resumed ? 'Resuming' : 'Starting'}. '
-      'Sentence ${_index + 1} of ${pack.sentences.length}.',
+      'Sentence ${_index + 1} of ${pack.sentences.length}.'
+      '${_scoringOn ? ' Scoring is on.' : ''}',
     );
   }
 
@@ -77,11 +96,22 @@ class SessionEngine {
   }
 
   Future<void> next() async {
+    final confirmed = _skipPending;
     await _halt();
     if (_index == pack.sentences.length - 1) {
       _log('next blocked at last index=$_index');
       _begin('Last sentence.');
       return;
+    }
+    if (_locked) {
+      if (!confirmed) {
+        _skipPending = true;
+        _log('next refused index=$_index not mastered');
+        _begin('Not mastered yet. Press next again to skip.');
+        return;
+      }
+      await _remember(current, Mastery.skipped);
+      _log('skip index=$_index');
     }
     await _move(_index + 1, 'next');
   }
@@ -114,18 +144,30 @@ class SessionEngine {
     await _states.close();
   }
 
-  Future<void> _move(int to, String why) async {
+  Future<void> _move(int to, String why, [String lead = '']) async {
     _index = to;
     _loops = 0;
     await store.saveIndex(pack.id, _index);
     _log('$why index=$_index');
-    _begin('Sentence ${_index + 1}.');
+    _begin('${lead}Sentence ${_index + 1}.');
+  }
+
+  /// Whether next is held back: scoring is on and the sentence is not passed.
+  bool get _locked => _scoringOn && _mastery[current.id] != Mastery.mastered;
+
+  Future<void> _remember(Sentence sentence, Mastery mastery) async {
+    if (_mastery[sentence.id] != Mastery.mastered) {
+      _mastery[sentence.id] = mastery;
+    }
+    await scoring!.mastery.save(pack.id, sentence.id, mastery);
   }
 
   Future<void> _halt() async {
     _generation++;
     _playing = false;
+    _skipPending = false;
     await player.stop();
+    if (_scoringOn) await scoring!.recorder.cancel();
     await speaker.stop();
   }
 
@@ -159,10 +201,74 @@ class SessionEngine {
       _loops++;
       _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
-      await Future<void>.delayed(
-        Duration(milliseconds: sentence.durationMs) + shadowGap,
-      );
+      final window = Duration(milliseconds: sentence.durationMs) + shadowGap;
+      if (_scoringOn) {
+        if (await _attempt(generation, sentence, window)) return;
+      } else {
+        await Future<void>.delayed(window);
+      }
     }
+  }
+
+  /// Records the learner through [window], scores it and speaks the result.
+  /// Returns true when this loop is over: the sentence was passed and the
+  /// session moved on, or the loop was superseded.
+  Future<bool> _attempt(
+    int generation,
+    Sentence sentence,
+    Duration window,
+  ) async {
+    bool live() => generation == _generation;
+    final s = scoring!;
+    try {
+      await s.recorder.start();
+    } on Object catch (e) {
+      _log('recorder unavailable: ${e.runtimeType}');
+      _scoringOn = false;
+      await speaker.speak('The microphone is not available. Scoring is off.');
+      await Future<void>.delayed(window);
+      return !live();
+    }
+    await Future<void>.delayed(window);
+    if (!live()) return true;
+    final wav = await s.recorder.stop();
+    if (!live()) return true;
+    _log('attempt recorded index=$_index bytes=${wav?.length ?? 0}');
+    AttemptScore score;
+    try {
+      if (wav == null) throw const AttemptNotHeard();
+      score = await s.scorer.score(sentence, wav);
+    } on AttemptNotHeard {
+      _log('attempt not heard index=$_index');
+      if (live()) await speaker.speak('I did not hear you. Try again.');
+      return !live();
+    } on Object catch (e) {
+      _log('score failed: ${e.runtimeType}');
+      if (live()) await speaker.speak('Could not score that attempt.');
+      return !live();
+    }
+    if (!live()) return true;
+    final overall = score.overall;
+    _log('scored index=$_index overall=$overall v=${score.vocabulary} '
+        'p=${score.pronunciation} f=${score.fluency}');
+    if (overall < s.passScore) {
+      await speaker.speak(
+        'Score $overall. Work on ${score.weakest}. Try again.',
+      );
+      return !live();
+    }
+    await _remember(sentence, Mastery.mastered);
+    if (!live()) return true;
+    if (_index == pack.sentences.length - 1) {
+      _log('pack finished index=$_index');
+      _generation++;
+      _playing = false;
+      _emit();
+      await speaker.speak('Score $overall. Passed. That was the last sentence.');
+      return true;
+    }
+    await _move(_index + 1, 'passed', 'Score $overall. Passed. ');
+    return true;
   }
 
   void _emit() {
