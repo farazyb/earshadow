@@ -30,7 +30,8 @@ enum VoiceCommand {
 
 const wakeWord = 'Coach';
 
-/// Runs [command] on [engine]. [stop] ends the whole session.
+/// Runs [command] on [engine]. [stop] ends the whole session, which takes
+/// "stop" said twice.
 Future<void> applyVoiceCommand(
   SessionEngine engine,
   VoiceCommand command, {
@@ -50,10 +51,17 @@ Future<void> applyVoiceCommand(
     case VoiceCommand.resume:
       return engine.resume();
     case VoiceCommand.stop:
-      return stop();
+      return _stopTwice(engine, stop);
     case VoiceCommand.whereAmI:
       return engine.whereAmI();
     case VoiceCommand.howAmIDoing:
       return engine.howAmIDoing();
   }
+}
+
+Future<void> _stopTwice(
+  SessionEngine engine,
+  Future<void> Function() stop,
+) async {
+  if (await engine.stopOrAsk()) await stop();
 }
