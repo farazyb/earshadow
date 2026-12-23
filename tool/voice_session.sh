@@ -43,19 +43,18 @@ shortcut() {
   adb shell "am start -n $PKG/.MainActivity --es 'some unique action key' start_session" >/dev/null
 }
 
-# Plays one phrase and waits until the spotter reports $2 more times than
-# before ($2 = keyword name, or none when no command is expected), then
-# checks $3 (an ERE over the session log) appeared once more than before.
+# Plays one phrase ($1) and waits until any command is heard, playing it once
+# more if none was. Then waits for the command's effect and checks, after that
+# wait, that exactly one command was heard and that it was $2, and that $3 (an
+# ERE over the session log) appeared once more than before. Another command, or
+# the right one twice, fails at once naming what was heard: a repeat would play
+# into the state that command already changed and hide what was misheard.
 say() {
   local wav="$1" keyword="$2" effect="$3"
   local heard_before any_before effect_before
   heard_before="$(count "voice heard $keyword")"
   any_before="$(count 'voice heard')"
   effect_before="$(count "$effect")"
-  # A learner whose command was not heard says it again, so each phrase gets
-  # one repeat; the log line says when that happened. A different command
-  # heard fails at once: it already changed or ended the session, so a repeat
-  # would play into the wrong state and hide what was misheard.
   for attempt in 1 2; do
     python "$HERE/inject_speech.py" "$SPEECH/$wav"
     for _ in $(seq 1 25); do
@@ -65,13 +64,12 @@ say() {
     [ "$(count 'voice heard')" -gt "$any_before" ] && break
     echo "NOTE: $wav not heard on attempt $attempt" | tee -a "$OUT/result.txt"
   done
-  local heard_after any_after
-  heard_after="$(count "voice heard $keyword")"
-  any_after="$(count 'voice heard')"
-  [ "$((any_after - any_before))" = "$((heard_after - heard_before))" ]     || fail "$wav: expected $keyword but heard: $(flog | grep 'voice heard' | tail -$((any_after - any_before)) | tr '
-' ' ')"
-  [ "$((heard_after - heard_before))" = 1 ]     || fail "$wav: expected $keyword heard once, heard $((heard_after - heard_before)) times"
   sleep 4
+  local heard any
+  heard=$(( $(count "voice heard $keyword") - heard_before ))
+  any=$(( $(count 'voice heard') - any_before ))
+  [ "$any" = 1 ] && [ "$heard" = 1 ] \
+    || fail "$wav: expected $keyword once, heard $any command(s): $(flog | grep 'voice heard' | tail -n "$any" | tr '\n' ' ')"
   [ "$(count "$effect")" -gt "$effect_before" ] \
     || fail "$wav: $keyword was heard but '$effect' never appeared in the session log"
   pass "$wav -> $keyword -> '$effect'"
