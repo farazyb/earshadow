@@ -149,6 +149,13 @@ class ServiceClient {
   Future<ServiceJob> processLibraryItem(String id) async => ServiceJob.fromJson(
       await _json('POST', '/library/$id/process') as Map<String, dynamic>);
 
+  /// Asks the service to fetch a YouTube video's audio and make a pack of it.
+  Future<ServiceJob> processYoutube(String url) async => ServiceJob.fromJson(
+      await _json('POST', '/youtube', body: (req) async {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode({'url': url})));
+      }) as Map<String, dynamic>);
+
   Future<ServiceJob> job(String id) async => ServiceJob.fromJson(
       await _json('GET', '/jobs/$id') as Map<String, dynamic>);
 

@@ -13,7 +13,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
 ENV LD_LIBRARY_PATH=/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.12/site-packages/nvidia/cudnn/lib
 
 COPY shadowing_service ./shadowing_service
-ENV DATA_DIR=/data WHISPER_CACHE=/data/models
+# yt-dlp is replaced in place under TOOLS_DIR (on the volume) by
+# POST /tools/update-yt-dlp or after a failed fetch; rebuilding also refreshes it.
+ENV DATA_DIR=/data WHISPER_CACHE=/data/models TOOLS_DIR=/data/tools
 VOLUME /data
 EXPOSE 8765
 CMD ["python", "-m", "shadowing_service.main"]

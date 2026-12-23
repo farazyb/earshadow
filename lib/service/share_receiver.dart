@@ -18,11 +18,20 @@ class ShareReceiver {
   // both carry it (the channel buffer replays a push sent before listen), so
   // each path is handled once.
   final _delivered = <String>{};
+  FutureOr<void> Function(String)? _onText;
 
-  void listen(FutureOr<void> Function(File) onFile, {void Function()? onFailed}) {
+  /// `onText` receives text shared from another app, such as the YouTube
+  /// app's link; the receiver does not judge what the text holds.
+  void listen(
+    FutureOr<void> Function(File) onFile, {
+    FutureOr<void> Function(String)? onText,
+    void Function()? onFailed,
+  }) {
     _onFile = onFile;
+    _onText = onText;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'shared') _deliver(call.arguments as String?);
+      if (call.method == 'sharedText') _deliverText(call.arguments as Map?);
       if (call.method == 'shareFailed') onFailed?.call();
     });
     takePending();
@@ -30,6 +39,14 @@ class ShareReceiver {
 
   Future<void> takePending() async {
     _deliver(await _channel.invokeMethod<String>('takeSharedFile'));
+    _deliverText(await _channel.invokeMethod<Map>('takeSharedText'));
+  }
+
+  // The same share can arrive by push and by take, so its id is handled once;
+  // sharing the same link again is a new share with a new id.
+  void _deliverText(Map? share) {
+    if (share == null || !_delivered.add('text:${share['id']}')) return;
+    _onText?.call(share['text'] as String);
   }
 
   void _deliver(String? path) {

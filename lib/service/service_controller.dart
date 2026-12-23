@@ -93,13 +93,44 @@ class ServiceController {
     }
   }
 
+  static final _link = RegExp(r'https?://[^\s]+');
+  static const _youtubeHosts = {
+    'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
+    'youtu.be', 'www.youtu.be',
+  };
+
+  /// The first YouTube link in shared text, or null. The YouTube app shares
+  /// "Title https://youtu.be/..." as one string.
+  static String? youtubeLinkIn(String text) {
+    for (final m in _link.allMatches(text)) {
+      final uri = Uri.tryParse(m.group(0)!);
+      if (uri != null && _youtubeHosts.contains(uri.host.toLowerCase())) {
+        return m.group(0);
+      }
+    }
+    return null;
+  }
+
+  /// Turns shared text into a pack when it holds a YouTube link. The service
+  /// fetches the audio; a failed fetch comes back in its own plain words.
+  Future<void> processSharedText(String text) async {
+    final link = youtubeLinkIn(text);
+    if (link == null) {
+      await _say('That share holds no YouTube link.');
+      return;
+    }
+    await _run('YouTube video', () => client.processYoutube(link),
+        serviceTitle: true);
+  }
+
   static String _titleOf(File f) {
     final name = f.uri.pathSegments.last;
     final dot = name.lastIndexOf('.');
     return (dot > 0 ? name.substring(0, dot) : name).replaceAll(RegExp(r'[_-]+'), ' ');
   }
 
-  Future<void> _run(String title, Future<ServiceJob> Function() submit) async {
+  Future<void> _run(String title, Future<ServiceJob> Function() submit,
+      {bool serviceTitle = false}) async {
     try {
       var job = await submit();
       await _say('Processing $title has started. This can take several minutes.');
@@ -113,6 +144,8 @@ class ServiceController {
         return;
       }
       await _install(job.packId!);
+      // A video's own title is known only after the service has fetched it.
+      if (serviceTitle && job.title.isNotEmpty) title = job.title;
       await _say('$title is ready. Start a session to practise it.');
     } on ServiceException catch (e) {
       await _say('${e.message}.');

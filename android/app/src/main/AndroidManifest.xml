@@ -37,6 +37,12 @@
                 <data android:mimeType="audio/*"/>
                 <data android:mimeType="video/*"/>
             </intent-filter>
+            <!-- Share-to-app: the YouTube app shares a video as plain text holding its link. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
         </activity>
         <service android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"

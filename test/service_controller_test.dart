@@ -83,6 +83,39 @@ void main() {
     }
   });
 
+  test('a link shared from the YouTube app is sent to the service and the pack is announced by the video title',
+      () async {
+    service.jobSteps = [
+      {'state': 'running', 'message': 'Fetching the audio from YouTube'},
+      {'state': 'done', 'message': 'Done', 'packId': 'gettysburg-sample', 'title': 'Why we practise'},
+    ];
+
+    await controller().processSharedText(
+        'Why we practise - Jane Doe https://youtu.be/jNQXAC9IVRw?si=abc');
+
+    expect(service.youtubeLinks, ['https://youtu.be/jNQXAC9IVRw?si=abc']);
+    expect(speaker.spoken.last, 'Why we practise is ready. Start a session to practise it.');
+    expect(await File('${root.path}/gettysburg-sample/manifest.json').exists(), isTrue);
+  });
+
+  test('a failed YouTube fetch is spoken in the service words and installs nothing', () async {
+    service.jobSteps = [
+      {'state': 'failed', 'message': 'That video is private'},
+    ];
+
+    await controller().processSharedText('https://www.youtube.com/watch?v=jNQXAC9IVRw');
+
+    expect(speaker.spoken.last, 'Processing YouTube video failed: That video is private.');
+    expect(root.listSync(), isEmpty);
+  });
+
+  test('shared text without a YouTube link is not sent anywhere and is spoken', () async {
+    await controller().processSharedText('Dinner at 8 https://example.com/menu');
+
+    expect(service.youtubeLinks, isEmpty);
+    expect(speaker.spoken.single, 'That share holds no YouTube link.');
+  });
+
   test('a library item is processed and downloaded', () async {
     const item = LibraryItem(
         id: 'declaration', title: 'Declaration of Independence', minutes: 10, packId: null);

@@ -1,6 +1,7 @@
 // Intent: review finding on share-to-app: one share must be handled once even
 // when MainActivity both pushes the copy and keeps it for takeSharedFile, and
-// a second share with the same file name must not be dropped.
+// a second share with the same file name must not be dropped. Same for a
+// YouTube link shared as text: handled once per share, again when re-shared.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -11,11 +12,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('app.shadowing/share');
   late String? pending;
+  late Map<String, String>? pendingText;
 
   setUp(() {
     pending = null;
+    pendingText = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'takeSharedText') {
+        final share = pendingText;
+        pendingText = null;
+        return share;
+      }
       if (call.method != 'takeSharedFile') return null;
       final path = pending;
       pending = null;
@@ -57,5 +65,29 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(handled, ['/cache/shared/a1/talk.mp4', '/cache/shared/b2/talk.mp4']);
+  });
+
+  Future<void> pushText(String id, String text) async {
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+            channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+                MethodCall('sharedText', {'id': id, 'text': text})),
+            (_) {});
+  }
+
+  test('a shared link both pushed and kept is handled once; the same link shared again is handled again',
+      () async {
+    final handled = <String>[];
+    const link = 'Talk https://youtu.be/jNQXAC9IVRw';
+    pendingText = {'id': 's1', 'text': link};
+
+    ShareReceiver().listen((_) {}, onText: handled.add);
+    await pushText('s1', link);
+    await Future<void>.delayed(Duration.zero);
+    await pushText('s2', link);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(handled, [link, link]);
   });
 }

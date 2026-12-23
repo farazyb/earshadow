@@ -11,7 +11,7 @@ from typing import Callable
 
 
 class JobStore:
-    def __init__(self, folder: Path, run: Callable[[dict, Callable[[str], None]], str]):
+    def __init__(self, folder: Path, run: Callable[[dict, Callable[..., None]], str]):
         self._folder = folder
         folder.mkdir(parents=True, exist_ok=True)
         self._run = run
@@ -58,7 +58,7 @@ class JobStore:
             self._update(job_id, state="running", message="Starting")
             try:
                 pack_id = self._run(
-                    self.get(job_id), lambda m: self._update(job_id, message=m))
+                    self.get(job_id), lambda m, **more: self._update(job_id, message=m, **more))
                 self._update(job_id, state="done", message="Done", packId=pack_id)
             except Exception as e:  # shown to the phone, which reads it aloud
                 self._update(job_id, state="failed",

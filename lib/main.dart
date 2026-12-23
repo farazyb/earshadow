@@ -38,7 +38,7 @@ class _ShadowingAppState extends State<ShadowingApp> {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
       _settings = ServiceSettings(prefs);
-      ShareReceiver().listen(_onShared, onFailed: () {
+      ShareReceiver().listen(_onShared, onText: _onSharedText, onFailed: () {
         _status.value = 'Could not read the shared file.';
         _speaker.speak('Could not read the shared file.');
       });
@@ -72,6 +72,16 @@ class _ShadowingAppState extends State<ShadowingApp> {
       return;
     }
     await _controller().processSharedFile(file);
+  }
+
+  Future<void> _onSharedText(String text) async {
+    if (!_settings!.isConfigured) {
+      _status.value = 'Set the server address and token first.';
+      _speaker.speak('Set the server address and token first, then share again.');
+      _openLibrary();
+      return;
+    }
+    await _controller().processSharedText(text);
   }
 
   void _openLibrary() {

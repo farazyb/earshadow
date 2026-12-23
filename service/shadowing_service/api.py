@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import uuid
 from pathlib import Path
 from typing import Callable
 
+from pydantic import BaseModel
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from . import library, pipeline
+from . import library, pipeline, youtube
 from .access import is_private_peer, token_ok
 from .jobs import JobStore
 from .transcribe import Transcriber, Transcript
@@ -20,12 +22,18 @@ MAX_UPLOAD = 2 * 1024 * 1024 * 1024
 _SAFE = re.compile(r"^(?!\.+$)[A-Za-z0-9._-]+$")
 
 
+class YoutubeLink(BaseModel):
+    url: str
+
+
 def create_app(
     data_dir: Path,
     token: str,
     transcribe: Callable[[Path], Transcript] | None = None,
     catalog: list[dict] | None = None,
     fetch: Callable[[str, Path], Path] = library.download,
+    fetch_youtube: Callable[[str, Path], tuple[Path, str]] = youtube.fetch,
+    update_youtube: Callable[[], str] = youtube.update,
 ) -> FastAPI:
     if not token:
         raise ValueError("an access token is required")
@@ -42,6 +50,24 @@ def create_app(
             progress("Downloading")
             source = fetch(item["url"], data_dir / "downloads" / f"{item['id']}.mp3")
             title, licence = item["title"], item["license"]
+        elif job["kind"] == "youtube":
+            progress("Fetching the audio from YouTube")
+            folder = data_dir / "downloads" / job["id"]
+            try:
+                try:
+                    source, title = fetch_youtube(job["url"], folder)
+                except youtube.NeedsUpdate:
+                    # YouTube changes break yt-dlp; the newest release usually
+                    # follows the change, so update once and try again.
+                    progress("Updating the YouTube downloader")
+                    update_youtube()
+                    progress("Fetching the audio from YouTube")
+                    source, title = fetch_youtube(job["url"], folder)
+            except Exception:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
+            progress("Fetched the audio", title=title)
+            licence = "Provided by the learner for their own practice"
         else:
             source = Path(job["file"])
             title = job["title"]
@@ -54,6 +80,8 @@ def create_app(
             # The recording is no longer needed once the job ends, success or
             # not; a library item is downloaded afresh for every job.
             source.unlink(missing_ok=True)
+            if job["kind"] == "youtube":
+                shutil.rmtree(data_dir / "downloads" / job["id"], ignore_errors=True)
         return pack.name
 
     jobs = JobStore(data_dir / "jobs", run)
@@ -119,6 +147,17 @@ def create_app(
                     raise HTTPException(413, "File too large")
                 out.write(block)
         return jobs.submit(kind="upload", file=str(dest), title=job_title)
+
+    @app.post("/youtube", status_code=202)
+    def process_youtube(link: YoutubeLink) -> dict:
+        return jobs.submit(kind="youtube", url=link.url, title="YouTube video")
+
+    @app.post("/tools/update-yt-dlp")
+    def update_downloader() -> dict:
+        try:
+            return {"version": update_youtube()}
+        except youtube.FetchError as e:
+            raise HTTPException(502, str(e))
 
     @app.get("/jobs")
     def list_jobs() -> list[dict]:

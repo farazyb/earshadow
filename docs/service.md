@@ -38,8 +38,18 @@ The service deletes a recording as soon as its job ends, whether it worked or no
 | `GET /library` | curated recordings with `packId` once processed |
 | `POST /library/{id}/process` | job for a library item |
 | `POST /jobs` (multipart `file`, `title`) | job for an uploaded audio or video file |
+| `POST /youtube` (JSON `url`) | job for one public YouTube video; the job's `title` becomes the video's title |
+| `POST /tools/update-yt-dlp` | installs the newest yt-dlp and answers its `version` |
 | `GET /jobs`, `GET /jobs/{id}` | `state` queued, running, done or failed, with `message` and `packId` |
 | `GET /packs`, `GET /packs/{id}/manifest.json`, `GET /packs/{id}/clips/{name}` | finished packs |
+
+## YouTube links
+
+`POST /youtube` takes a link from the YouTube app (`youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`; any other address is refused, so the downloader never reaches another site or a local file). `yt-dlp` fetches the best audio of that one video (never a playlist, at most 3 hours, not a live stream), and the file goes through the same pipeline as an upload. The audio is deleted when the job ends. A failure ends the job with one plain sentence the phone reads aloud, for example "That video is private" or "YouTube has changed and the downloader needs an update".
+
+yt-dlp is not pinned: `requirements.txt` lists it unpinned and a rebuild takes the newest. YouTube changes break it often, so when a fetch fails because of such a change the service installs the newest release into `TOOLS_DIR` (`/data/tools` in the container, on the volume, ahead of the image's copy) and tries once more. `POST /tools/update-yt-dlp` does the same on request. YouTube's robot check ("prove it is not a robot") answers the same video differently from one request to the next, so the service asks up to three times before reporting it. If it keeps refusing, wait and share the link again; yt-dlp's cookie options are the next step and are not set up.
+
+Fetching YouTube audio breaks YouTube's terms. This is for the owner's own phone and is not meant for a release.
 
 ## Library
 
@@ -47,7 +57,7 @@ The service deletes a recording as soon as its job ends, whether it worked or no
 
 ## Phone
 
-Share an audio or video file to the app from any other app, or open Library and server, set the server address and token, and choose a recording. The app speaks each step, downloads the finished pack into its packs folder and lists it on the setup screen. "Read the library aloud" speaks the numbered list; "Download finished packs" fetches packs that finished while the app was closed.
+Share an audio or video file, or a YouTube video from the YouTube app (Share, then this app), to the app, or open Library and server, set the server address and token, and choose a recording. The app speaks each step, downloads the finished pack into its packs folder and lists it on the setup screen. "Read the library aloud" speaks the numbered list; "Download finished packs" fetches packs that finished while the app was closed.
 
 A build can preset the server with `flutter build apk --dart-define=SERVICE_URL=http://<address>:8765 --dart-define=SERVICE_TOKEN=<token>`; the emulator reaches the host at `http://10.0.2.2:8765`.
 

@@ -26,6 +26,7 @@ class FakeService {
   FakeService._(this._server);
 
   final HttpServer _server;
+  final youtubeLinks = <String>[];
   final uploads = <({String filename, int bytes, String title})>[];
 
   /// Job states returned one per poll; the last repeats.
@@ -95,6 +96,11 @@ class FakeService {
       uploads.add((filename: filename, bytes: body.length, title: title));
       _polls = 0;
       json({'id': 'job1', 'state': 'queued', 'message': 'Waiting', 'packId': null, 'title': title}, 202);
+    } else if (path == '/youtube' && req.method == 'POST') {
+      final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+      youtubeLinks.add(body['url'] as String);
+      _polls = 0;
+      json({'id': 'job1', 'state': 'queued', 'message': 'Waiting', 'packId': null, 'title': 'YouTube video'}, 202);
     } else if (path == '/jobs/job1') {
       final step = jobSteps[_polls < jobSteps.length ? _polls : jobSteps.length - 1];
       _polls++;

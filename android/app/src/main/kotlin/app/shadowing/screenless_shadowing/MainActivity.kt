@@ -10,12 +10,14 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-/// Accepts audio and video shared from other apps. The shared content is
+/// Accepts audio, video and text shared from other apps. A shared file is
 /// copied to the cache folder on a worker thread (a video can be large) and
-/// its path goes to Dart.
+/// its path goes to Dart; shared text goes to Dart as it is, because Dart
+/// decides whether it holds a YouTube link.
 class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pending: String? = null
+    private var pendingText: Map<String, String>? = null
     // Android replays the launching intent when it recreates the activity
     // after the process was killed, or reopens it from recents; neither is a
     // new share.
@@ -34,6 +36,9 @@ class MainActivity : AudioServiceActivity() {
             if (call.method == "takeSharedFile") {
                 result.success(pending)
                 pending = null
+            } else if (call.method == "takeSharedText") {
+                result.success(pendingText)
+                pendingText = null
             } else {
                 result.notImplemented()
             }
@@ -50,6 +55,23 @@ class MainActivity : AudioServiceActivity() {
         Log.i("ShareReceiver", "intent action=${intent?.action} type=${intent?.type}")
         if (intent?.action != Intent.ACTION_SEND) return
         val type = intent.type ?: return
+        if (type == "text/plain") {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (text == null) {
+                channel?.invokeMethod("shareFailed", null)
+                return
+            }
+            // Each share has its own id so Dart can tell a replayed push from
+            // the same link shared twice.
+            val share = mapOf("id" to java.util.UUID.randomUUID().toString(), "text" to text)
+            pendingText = share
+            channel?.invokeMethod("sharedText", share, object : MethodChannel.Result {
+                override fun success(result: Any?) { if (pendingText == share) pendingText = null }
+                override fun error(code: String, message: String?, details: Any?) {}
+                override fun notImplemented() {}
+            })
+            return
+        }
         if (!type.startsWith("audio/") && !type.startsWith("video/")) return
         val uri = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
