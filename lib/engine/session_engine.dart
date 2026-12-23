@@ -45,7 +45,7 @@ class SessionEngine {
   int _index = 0;
   int _loops = 0;
   int _totalLoops = 0;
-  int _sentencesDone = 0;
+  final _practised = <int>{};
   bool _playing = false;
 
   /// Bumped by every command; a loop that sees a newer value has been
@@ -85,7 +85,7 @@ class SessionEngine {
       _begin('Last sentence.');
       return;
     }
-    _sentencesDone++;
+    _practised.add(_index);
     await _move(_index + 1, 'next');
   }
 
@@ -117,7 +117,7 @@ class SessionEngine {
     _log('progress index=$_index');
     await _halt();
     _begin(
-      '$_sentencesDone of ${pack.sentences.length} sentences practised. '
+      '${_practised.length} of ${pack.sentences.length} sentences practised. '
       '$_loops ${_loops == 1 ? 'play' : 'plays'} of this sentence, '
       '$_totalLoops in this session.',
     );

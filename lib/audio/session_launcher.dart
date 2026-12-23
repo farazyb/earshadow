@@ -16,6 +16,7 @@ class SessionLauncher {
 
   SessionHandler? _handler;
   final _player = JustAudioClipPlayer();
+
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
   final speaker = QueuedCueSpeaker(TtsCueSpeaker());
@@ -26,7 +27,8 @@ class SessionLauncher {
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,
       config: const AudioServiceConfig(
-        androidNotificationChannelId: 'app.shadowing.screenless_shadowing.session',
+        androidNotificationChannelId:
+            'app.shadowing.screenless_shadowing.session',
         androidNotificationChannelName: 'Shadowing session',
         androidStopForegroundOnPause: false,
       ),
@@ -38,10 +40,20 @@ class SessionLauncher {
       store: PrefsProgressStore(prefs),
       log: (m) => debugPrint('[session] $m'),
     );
-    final listener = SherpaCommandListener(log: (m) => debugPrint('[voice] $m'));
-    await listener.askPermission();
+    final listener = SherpaCommandListener(
+      log: (m) => debugPrint('[voice] $m'),
+    );
+    final micAllowed = await listener.askPermission();
     await _handler!.attach(engine);
     await engine.start();
+    // audio_service starts its service with the microphone type, which Android
+    // refuses without the permission: the session then cannot be relied on
+    // once the screen is off, so the earbud button is not promised either.
+    if (!micAllowed) {
+      await listener.stop();
+      return 'Voice commands are off, and a session may stop when the screen '
+          'turns off. Allow the microphone for this app in Android settings.';
+    }
     return _handler!.listenTo(listener);
   }
 

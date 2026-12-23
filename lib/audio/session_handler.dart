@@ -14,7 +14,7 @@ const repeatAction = 'repeat';
 /// controls, earbud buttons and the foreground playback service.
 class SessionHandler extends BaseAudioHandler {
   SessionHandler({Future<void> Function()? closeApp})
-      : _closeApp = closeApp ?? SystemNavigator.pop {
+    : _closeApp = closeApp ?? SystemNavigator.pop {
     _presses = MultiPressDetector(onCommand: _onPress);
   }
 
@@ -49,7 +49,9 @@ class SessionHandler extends BaseAudioHandler {
     try {
       await listener.start();
     } on Object catch (e) {
-      return '$e';
+      // A start that failed after the model loaded still holds the spotter.
+      await listener.stop();
+      return 'Voice commands are off: ${e is StateError ? e.message : e}. The earbud button still works.';
     }
     _listener = listener;
     _voice = listener.commands.listen(_onVoice);
@@ -119,7 +121,10 @@ class SessionHandler extends BaseAudioHandler {
           if (s.playing) MediaControl.pause else MediaControl.play,
           MediaControl.skipToNext,
         ],
-        systemActions: const {MediaAction.skipToPrevious, MediaAction.skipToNext},
+        systemActions: const {
+          MediaAction.skipToPrevious,
+          MediaAction.skipToNext,
+        },
         androidCompactActionIndices: const [0, 1, 3],
         processingState: AudioProcessingState.ready,
         playing: s.playing,
@@ -155,7 +160,10 @@ class SessionHandler extends BaseAudioHandler {
   Future<void> skipToPrevious() async => _engine?.back();
 
   @override
-  Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
     if (name == repeatAction) await _engine?.repeat();
   }
 

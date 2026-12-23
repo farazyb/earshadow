@@ -101,6 +101,7 @@ class FakeListener implements CommandListener {
   final String? failWith;
   final _commands = StreamController<VoiceCommand>.broadcast();
   bool listening = false;
+  int stops = 0;
 
   void say(VoiceCommand command) => _commands.add(command);
 
@@ -114,5 +115,8 @@ class FakeListener implements CommandListener {
   }
 
   @override
-  Future<void> stop() async => listening = false;
+  Future<void> stop() async {
+    listening = false;
+    stops++;
+  }
 }

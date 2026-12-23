@@ -27,7 +27,7 @@ const _sampleRate = 16000;
 /// command as one phrase, so a command word inside a sentence does nothing.
 class SherpaCommandListener implements CommandListener {
   SherpaCommandListener({this.log, AudioRecorder? recorder})
-      : _recorder = recorder ?? AudioRecorder();
+    : _recorder = recorder ?? AudioRecorder();
 
   final void Function(String)? log;
   final AudioRecorder _recorder;
@@ -99,9 +99,9 @@ class SherpaCommandListener implements CommandListener {
     final data = _pending == null
         ? bytes
         : (BytesBuilder(copy: false)
-              ..addByte(_pending!)
-              ..add(bytes))
-            .takeBytes();
+                ..addByte(_pending!)
+                ..add(bytes))
+              .takeBytes();
     final count = data.length ~/ 2;
     _pending = data.length.isOdd ? data.last : null;
     final view = ByteData.sublistView(data);
@@ -111,8 +111,7 @@ class SherpaCommandListener implements CommandListener {
     }
     _reportLevel(samples);
     _gate.add(samples);
-    _resetAfterSilence(samples);
-    // The silence check above may have replaced the stream.
+    if (_gate.takeLongPause()) _freshStream();
     final live = _stream!;
     live.acceptWaveform(samples: samples, sampleRate: _sampleRate);
     while (spotter.isReady(live)) {
@@ -136,15 +135,6 @@ class SherpaCommandListener implements CommandListener {
   // minutes of speech: recorded phrases it catches in a fresh stream went
   // unheard after several minutes of earlier talk. A pause in the talk is the
   // safe place to start a fresh stream, because no phrase is cut in half there.
-  // Quiet is judged over 100 ms windows: the microphone's chunks can be as
-  // short as 10 ms, and a chunk inside a word can be quieter than the limit.
-  static const _quietPeak = 0.03;
-  static const _windowSamples = _sampleRate ~/ 10;
-  static const _quietWindows = 10;
-  var _windowPeak = 0.0;
-  var _windowFill = 0;
-  var _quiet = 0;
-  var _heardSpeech = false;
   final _gate = UtteranceGate();
 
   // A new stream, not OnlineStream reset: after a reset the same spotter
@@ -153,28 +143,6 @@ class SherpaCommandListener implements CommandListener {
   void _freshStream() {
     _stream!.free();
     _stream = _spotter!.createStream();
-  }
-
-  void _resetAfterSilence(Float32List samples) {
-    for (final v in samples) {
-      final a = v.abs();
-      if (a > _windowPeak) _windowPeak = a;
-    }
-    _windowFill += samples.length;
-    if (_windowFill < _windowSamples) return;
-    final quietWindow = _windowPeak < _quietPeak;
-    _windowPeak = 0;
-    _windowFill = 0;
-    if (!quietWindow) {
-      _quiet = 0;
-      _heardSpeech = true;
-      return;
-    }
-    _quiet++;
-    if (_heardSpeech && _quiet >= _quietWindows) {
-      _freshStream();
-      _heardSpeech = false;
-    }
   }
 
   // Once a second the loudest sample is logged, so a silent microphone can be
@@ -205,6 +173,9 @@ class SherpaCommandListener implements CommandListener {
     _stream = null;
     _spotter?.free();
     _spotter = null;
+    // The recorder holds a native recorder until it is disposed.
+    await _recorder.dispose();
+    await _commands.close();
     log?.call('voice stopped');
   }
 

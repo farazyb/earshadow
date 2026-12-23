@@ -24,6 +24,9 @@ class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         replayed = savedInstanceState != null ||
             (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        // quick_actions reads the shortcut's extra on every start, so a reopen
+        // from recents would start a session by itself.
+        if (replayed) intent.removeExtra("some unique action key")
         super.onCreate(savedInstanceState)
     }
 

@@ -3,6 +3,8 @@
 // A shortcut used before the packs have loaded still starts a session once
 // they have; used while a session runs it resumes that session instead of
 // starting another.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
@@ -11,7 +13,10 @@ import 'package:screenless_shadowing/ui/setup_screen.dart';
 import 'support/fakes.dart';
 
 class _Screen {
-  _Screen({this.resumes, this.voiceProblem});
+  _Screen({this.resumes, this.voiceProblem, this.packsLoaded});
+
+  /// Holds loadPacks back until completed, as a cold start does.
+  final Completer<void>? packsLoaded;
 
   final Future<bool> Function()? resumes;
   final String? voiceProblem;
@@ -20,7 +25,10 @@ class _Screen {
 
   Widget build() => MaterialApp(
         home: SetupScreen(
-          loadPacks: () async => [threeSentencePack()],
+          loadPacks: () async {
+            await packsLoaded?.future;
+            return [threeSentencePack()];
+          },
           start: (p) async {
             started.add(p);
             return voiceProblem;
@@ -36,9 +44,14 @@ class _Screen {
 void main() {
   testWidgets('a shortcut that arrives before the packs load starts a session',
       (tester) async {
-    final s = _Screen();
+    final loaded = Completer<void>();
+    final s = _Screen(packsLoaded: loaded);
     await tester.pumpWidget(s.build());
     s.shortcut();
+    await tester.pump();
+    expect(s.started, isEmpty);
+
+    loaded.complete();
     await tester.pumpAndSettle();
 
     expect(s.started.map((p) => p.id), ['three']);
@@ -77,9 +90,11 @@ void main() {
     expect(s.started.length, 2);
   });
 
-  testWidgets('says when voice commands are off and that earbuds still work',
+  testWidgets('shows why voice commands are off',
       (tester) async {
-    final s = _Screen(voiceProblem: 'Microphone permission was refused');
+    final s = _Screen(
+        voiceProblem: 'Voice commands are off: Microphone permission was '
+        'refused. The earbud button still works.');
     await tester.pumpWidget(s.build());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start session'));
