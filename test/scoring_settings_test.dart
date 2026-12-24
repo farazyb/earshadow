@@ -189,4 +189,22 @@ void main() {
     expect(settings.hasKey, isFalse);
     expect(file.existsSync(), isTrue);
   });
+
+  // Review finding: a bad import file must not stop plain practice or the
+  // settings screen, so the saved key still loads.
+  test('an import file that cannot be read leaves the saved key in use',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final keys = _MemoryKeys()..value = 'sk-or-v1-saved';
+    final dir = Directory.systemTemp.createTempSync('keyimport');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/openrouter.key')
+      ..writeAsBytesSync([0xff, 0xfe, 0xfd]);
+
+    final settings = await ScoringSettings.load(prefs, keys, importFile: file);
+
+    expect(settings.key, 'sk-or-v1-saved');
+    expect(keys.value, 'sk-or-v1-saved');
+  });
 }

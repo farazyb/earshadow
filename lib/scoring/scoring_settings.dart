@@ -65,24 +65,29 @@ class ScoringSettings {
   /// Where a debug build looks for a key to import; null in release builds.
   static Future<File?> debugKeyImportFile() async {
     if (!kDebugMode) return null;
-    final dir = await getApplicationSupportDirectory();
-    return File('${dir.path}/openrouter.key');
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File('${dir.path}/openrouter.key');
+    } on Object catch (e) {
+      debugPrint('[scoring] key import folder unavailable: ${e.runtimeType}');
+      return null;
+    }
   }
 
+  /// A failed import must not stop plain practice or the settings screen, so
+  /// every failure leaves the saved key as it was.
   static Future<String?> _takeImport(File? file, KeyStore keys) async {
-    if (!kDebugMode || file == null || !await file.exists()) return null;
-    final key = (await file.readAsString()).trim();
-    if (key.isNotEmpty) {
-      try {
-        await keys.write(key);
-      } on Object catch (e) {
-        // Keep the file so the import can be tried again.
-        debugPrint('[scoring] key import failed: ${e.runtimeType}');
-        return null;
-      }
+    if (!kDebugMode || file == null) return null;
+    try {
+      if (!await file.exists()) return null;
+      final key = (await file.readAsString()).trim();
+      if (key.isNotEmpty) await keys.write(key);
+      await file.delete();
+      return key.isEmpty ? null : key;
+    } on Object catch (e) {
+      debugPrint('[scoring] key import failed: ${e.runtimeType}');
+      return null;
     }
-    await file.delete();
-    return key.isEmpty ? null : key;
   }
 
   final SharedPreferences _prefs;
