@@ -28,6 +28,7 @@ class SessionEngine {
     this.scoring,
     this.log,
     this.shadowGap = const Duration(milliseconds: 800),
+    this.trailingSilence = const Duration(seconds: 1),
   });
 
   final Pack pack;
@@ -44,6 +45,10 @@ class SessionEngine {
   /// Silence after each play, added to the clip's own length, so the learner
   /// can shadow the sentence before it comes round again.
   final Duration shadowGap;
+
+  /// With scoring on, an attempt ends this long after the learner's last
+  /// sound, so a slow speaker is not cut off mid-sentence.
+  final Duration trailingSilence;
 
   final _states = StreamController<SessionState>.broadcast();
   Stream<SessionState> get states => _states.stream;
@@ -205,20 +210,58 @@ class SessionEngine {
       _emit();
       final window = Duration(milliseconds: sentence.durationMs) + shadowGap;
       if (_scoringOn) {
-        if (await _attempt(generation, sentence, window)) return;
+        final cap = Duration(milliseconds: sentence.durationMs * 2);
+        if (await _attempt(generation, sentence, window,
+            cap > window ? cap : window)) {
+          return;
+        }
       } else {
         await Future<void>.delayed(window);
       }
     }
   }
 
-  /// Records the learner through [window], scores it and speaks the result.
-  /// Returns true when this loop is over: the sentence was passed and the
+  /// Completes when the learner has been quiet for [trailingSilence] after
+  /// speaking, when [window] passes with no speech, or at [cap].
+  Future<void> _listen(Stream<bool> voice, Duration window, Duration cap) {
+    final done = Completer<void>();
+    var spoke = false;
+    Timer? quiet;
+    late final Timer noSpeech;
+    late final Timer capTimer;
+    late final StreamSubscription<bool> sub;
+    void finish() {
+      if (done.isCompleted) return;
+      quiet?.cancel();
+      noSpeech.cancel();
+      capTimer.cancel();
+      sub.cancel();
+      done.complete();
+    }
+
+    sub = voice.listen((loud) {
+      if (!loud) return;
+      spoke = true;
+      quiet?.cancel();
+      quiet = Timer(trailingSilence, finish);
+    });
+    noSpeech = Timer(window, () {
+      if (!spoke) finish();
+    });
+    capTimer = Timer(cap, finish);
+    return done.future;
+  }
+
+  /// Records the learner, scores it and speaks the result. Recording ends
+  /// [trailingSilence] after the last sound once the learner has spoken, and
+  /// at [cap] at the latest; a learner who has said nothing by [window] ends
+  /// it there. Returns true when this loop is over: the sentence was passed and the
   /// session moved on, or the loop was superseded.
   Future<bool> _attempt(
     int generation,
     Sentence sentence,
     Duration window,
+    Duration cap,
   ) async {
     bool live() => generation == _generation;
     final s = scoring!;
@@ -231,7 +274,7 @@ class SessionEngine {
       await Future<void>.delayed(window);
       return !live();
     }
-    await Future<void>.delayed(window);
+    await _listen(s.recorder.voice, window, cap);
     if (!live()) return true;
     final wav = await s.recorder.stop();
     if (!live()) return true;

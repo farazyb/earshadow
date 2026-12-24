@@ -64,6 +64,10 @@ class AttemptNotHeard implements Exception {
 /// Records the learner's microphone. [stop] returns the recording as WAV
 /// bytes, or null when nothing was captured; [cancel] throws it away.
 abstract class AttemptRecorder {
+  /// While recording, true for each short moment the learner's voice is
+  /// loud enough to be speech and false for each quiet one.
+  Stream<bool> get voice;
+
   Future<void> start();
   Future<List<int>?> stop();
   Future<void> cancel();
