@@ -30,9 +30,11 @@ words such as "next" do not trigger anything while the learner shadows.
 - If the microphone permission is refused, the session still starts but its
   foreground service cannot hold the microphone type, so it may stop once the
   screen is off; the setup screen says so.
-- Stop takes two phrases. The first "Coach, stop" pauses and says "Paused. Say
-  Coach stop again to end."; a second one while still paused ends the session.
-  Resume or another pause in between cancels it. A command heard as stop by
+- Stop takes two phrases. The first "Coach, stop" pauses and says "Paused. To
+  end, say stop again after Coach." (the wake word is kept away from "stop" so
+  the phone's own speaker cannot count as the second stop); a second one while
+  still paused ends the session. Playing again, however it starts, or another
+  pause in between cancels it. A command heard as stop by
   mistake (one run heard "Coach, back" as stop) therefore costs a pause, not a
   screen-off session.
 - The second stop also closes the app, because audio_service keeps its

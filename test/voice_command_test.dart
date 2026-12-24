@@ -134,7 +134,7 @@ void main() {
       async.elapse(const Duration(seconds: 2));
       expect(r.stopped, 0);
       expect(r.engine.playing, isFalse);
-      expect(r.speaker.spoken.last, 'Paused. Say Coach stop again to end.');
+      expect(r.speaker.spoken.last, stopPrompt);
 
       r.hear(VoiceCommand.stop);
       async.elapse(const Duration(seconds: 2));
@@ -161,6 +161,34 @@ void main() {
     });
   });
 
+  test('the stop prompt never says the wake word right before stop', () {
+    // The microphone can hear the phone's speaker; "Coach stop" in the
+    // prompt would end the session by itself.
+    expect(stopPrompt, isNot(matches(RegExp(r'coach\W+stop', caseSensitive: false))));
+  });
+
+  test('a clip interrupted after the first stop and a resume does not leave'
+      ' the stop pending', () {
+    fakeAsync((async) {
+      final r = _Rig();
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+      r.hear(VoiceCommand.resume);
+      async.elapse(const Duration(seconds: 2));
+      r.player.interrupt();
+      async.elapse(const Duration(seconds: 1));
+      expect(r.engine.playing, isFalse, reason: 'the interruption halts playback');
+
+      r.hear(VoiceCommand.stop);
+      async.elapse(const Duration(seconds: 2));
+      expect(r.stopped, 0, reason: 'a stop after an interruption is a first stop');
+      expect(r.speaker.spoken.last, stopPrompt);
+    });
+  });
+
   test('a pause said after the first stop cancels it: the next stop asks', () {
     fakeAsync((async) {
       final r = _Rig();
@@ -175,7 +203,7 @@ void main() {
       async.elapse(const Duration(seconds: 2));
 
       expect(r.stopped, 0);
-      expect(r.speaker.spoken.last, 'Paused. Say Coach stop again to end.');
+      expect(r.speaker.spoken.last, stopPrompt);
     });
   });
 
