@@ -17,6 +17,11 @@ class SessionState {
   final int loops;
 }
 
+/// Spoken after the first stop. The wake word and "stop" are kept apart: the
+/// microphone can hear the phone's own speaker, and "Coach stop" said by the
+/// app would count as the second stop.
+const stopPrompt = 'Paused. To end, say stop again after Coach.';
+
 /// Plays one sentence on a loop until a command moves on or, with scoring, an
 /// attempt passes it. Repeat restarts the sentence, next and back move one
 /// sentence, each announced by a spoken cue.
@@ -202,13 +207,14 @@ class SessionEngine {
 
   /// First "stop" pauses and says how to end; the second, while still paused
   /// by that first one, returns true and the caller ends the session. Playing
-  /// again, or another pause, in between cancels the pending stop. A
+  /// again, however it starts, or another pause, cancels the pending stop: a
+  /// clip interrupted later halts playback without a pause. A
   /// misheard "stop" then costs a pause, not the whole screen-off session.
   Future<bool> stopOrAsk() async {
     if (_stopAsked && !_playing) return true;
     await pause();
     _stopAsked = true;
-    await speaker.speak('Paused. Say Coach stop again to end.');
+    await speaker.speak(stopPrompt);
     return false;
   }
 
@@ -298,6 +304,7 @@ class SessionEngine {
     }
     final generation = ++_generation;
     _skipPending = false;
+    _stopAsked = false;
     _playing = true;
     _emit();
     unawaited(_run(generation, cue));
