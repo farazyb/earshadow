@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Where the OpenRouter key is kept. The real one is Keystore-backed storage;
@@ -39,17 +42,47 @@ class ScoringSettings {
   ///
   /// A failed Keystore read counts as no saved key: it must not stop plain
   /// practice or the settings screen where the key can be entered again.
+  ///
+  /// A debug build also takes a key left in [importFile] (see
+  /// [debugKeyImportFile]): it moves into the key store and the file is
+  /// deleted, so the crew can hand a phone the key over USB without anyone
+  /// typing it. Release builds never look for the file.
   static Future<ScoringSettings> load(
     SharedPreferences prefs,
-    KeyStore keys,
-  ) async {
+    KeyStore keys, {
+    File? importFile,
+  }) async {
     var key = '';
+    final imported = await _takeImport(importFile, keys);
     try {
       key = await keys.read() ?? '';
     } on Object catch (e) {
       debugPrint('[scoring] key store unreadable: ${e.runtimeType}');
     }
-    return ScoringSettings._(prefs, keys, key);
+    return ScoringSettings._(prefs, keys, imported ?? key);
+  }
+
+  /// Where a debug build looks for a key to import; null in release builds.
+  static Future<File?> debugKeyImportFile() async {
+    if (!kDebugMode) return null;
+    final dir = await getApplicationSupportDirectory();
+    return File('${dir.path}/openrouter.key');
+  }
+
+  static Future<String?> _takeImport(File? file, KeyStore keys) async {
+    if (!kDebugMode || file == null || !await file.exists()) return null;
+    final key = (await file.readAsString()).trim();
+    if (key.isNotEmpty) {
+      try {
+        await keys.write(key);
+      } on Object catch (e) {
+        // Keep the file so the import can be tried again.
+        debugPrint('[scoring] key import failed: ${e.runtimeType}');
+        return null;
+      }
+    }
+    await file.delete();
+    return key.isEmpty ? null : key;
   }
 
   final SharedPreferences _prefs;

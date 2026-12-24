@@ -39,7 +39,11 @@ class SessionLauncher {
     if (!await MicAttemptRecorder().ensurePermission()) {
       throw const MicrophoneDenied();
     }
-    final settings = await ScoringSettings.load(prefs, SecureKeyStore());
+    final settings = await ScoringSettings.load(
+      prefs,
+      SecureKeyStore(),
+      importFile: await ScoringSettings.debugKeyImportFile(),
+    );
     final recorder = MicAttemptRecorder(phoneMic: settings.phoneMic);
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,

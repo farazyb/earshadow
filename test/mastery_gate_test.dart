@@ -298,4 +298,56 @@ void main() {
       expect(r.mastery.saved['three']!['s1'], Mastery.mastered);
     });
   });
+
+  // The recording window, from the captain's answer on the review card
+  // "stop after 1 s of silence, at most twice the clip". The 3 s clip ends at
+  // 5 s, so the fixed window would end at 8.8 s and the cap falls at 11 s.
+  test('a slow speaker is recorded until a second after their last sound', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 6));
+      for (var i = 0; i < 35; i++) {
+        r.recorder.voiceLevels.add(true);
+        async.elapse(const Duration(milliseconds: 100));
+      }
+      // 9.5 s: past the fixed window, still recording.
+      expect(r.recorder.recording, isTrue);
+      expect(r.scorer.scored, isEmpty);
+
+      async.elapse(const Duration(milliseconds: 800));
+      expect(r.recorder.recording, isTrue);
+      async.elapse(const Duration(milliseconds: 200));
+      expect(r.recorder.recording, isFalse);
+      async.elapse(const Duration(seconds: 1));
+      expect(r.scorer.scored, ['s1']);
+    });
+  });
+
+  test('a learner who never stops is cut off at twice the clip', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 5));
+      for (var i = 0; i < 59; i++) {
+        r.recorder.voiceLevels.add(true);
+        async.elapse(const Duration(milliseconds: 100));
+      }
+      // 10.9 s.
+      expect(r.recorder.recording, isTrue);
+      async.elapse(const Duration(milliseconds: 200));
+      expect(r.recorder.recording, isFalse);
+    });
+  });
+
+  test('a learner who has said nothing is stopped at the plain window', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(milliseconds: 8700));
+      expect(r.recorder.recording, isTrue);
+      async.elapse(const Duration(milliseconds: 200));
+      expect(r.recorder.recording, isFalse);
+    });
+  });
 }

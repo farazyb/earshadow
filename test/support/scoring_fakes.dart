@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
 
@@ -9,6 +11,12 @@ class FakeRecorder implements AttemptRecorder {
   final bool broken;
   var recording = false;
   var started = 0;
+
+  /// Tests push the learner's voice here, as the microphone adapter would.
+  final voiceLevels = StreamController<bool>.broadcast();
+
+  @override
+  Stream<bool> get voice => voiceLevels.stream;
   var cancelled = 0;
 
   @override

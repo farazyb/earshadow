@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_tts/flutter_tts.dart';
@@ -121,6 +122,17 @@ class MicAttemptRecorder implements AttemptRecorder {
   /// link alone; otherwise record's default may switch the earbuds to it.
   final bool phoneMic;
 
+  /// Loudest level, in dBFS, that still counts as quiet. Room noise and the
+  /// hiss of earbud microphones sit well below it; speech sits above. Chosen
+  /// without a spoken trial on a phone, so it is the first thing to tune.
+  static const voiceFloorDb = -35.0;
+
+  final _voice = StreamController<bool>.broadcast();
+  StreamSubscription<Amplitude>? _levels;
+
+  @override
+  Stream<bool> get voice => _voice.stream;
+
   /// Asks for the microphone permission when it is not granted yet.
   Future<bool> ensurePermission() => _recorder.hasPermission();
 
@@ -141,10 +153,15 @@ class MicAttemptRecorder implements AttemptRecorder {
       ),
       path: '${dir.path}/attempt.wav',
     );
+    await _levels?.cancel();
+    _levels = _recorder
+        .onAmplitudeChanged(const Duration(milliseconds: 100))
+        .listen((a) => _voice.add(a.current > voiceFloorDb));
   }
 
   @override
   Future<List<int>?> stop() async {
+    await _levels?.cancel();
     final path = await _recorder.stop();
     if (path == null) return null;
     final file = File(path);
@@ -158,6 +175,7 @@ class MicAttemptRecorder implements AttemptRecorder {
 
   @override
   Future<void> cancel() async {
+    await _levels?.cancel();
     if (await _recorder.isRecording()) await _recorder.cancel();
   }
 }

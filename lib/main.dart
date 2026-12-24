@@ -102,6 +102,7 @@ class _ShadowingAppState extends State<ShadowingApp> {
     final settings = await ScoringSettings.load(
       await SharedPreferences.getInstance(),
       SecureKeyStore(),
+      importFile: await ScoringSettings.debugKeyImportFile(),
     );
     _navigator.currentState?.push(MaterialPageRoute<void>(
       builder: (_) => ScoringScreen(

@@ -2,6 +2,8 @@
 // on the phone, labelled for TalkBack (AGENTS.md), with the key kept apart from
 // the other settings; plus the stored mastery that the gate reads back after the
 // app restarts.
+import 'dart:io';
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -150,5 +152,41 @@ void main() {
     expect(await PrefsMasteryStore(prefs).load('gettysburg'),
         {'001': Mastery.mastered, '002': Mastery.mastered});
     expect(await PrefsMasteryStore(prefs).load('other'), isEmpty);
+  });
+
+  // Intent: the captain's choice on the review card, "crew imports the key from
+  // Secrets, debug builds only": a key left in the app's folder moves into the
+  // key store and the file is deleted.
+  test('a key left for a debug build moves into the key store and the file goes',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final keys = _MemoryKeys();
+    final dir = Directory.systemTemp.createTempSync('keyimport');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/openrouter.key')
+      ..writeAsStringSync('sk-or-v1-pushed');
+
+    final settings = await ScoringSettings.load(prefs, keys, importFile: file);
+
+    expect(settings.key, 'sk-or-v1-pushed');
+    expect(keys.value, 'sk-or-v1-pushed');
+    expect(file.existsSync(), isFalse);
+  });
+
+  test('a key that cannot be stored stays in the file for another try',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = Directory.systemTemp.createTempSync('keyimport');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/openrouter.key')
+      ..writeAsStringSync('sk-or-v1-pushed');
+
+    final settings =
+        await ScoringSettings.load(prefs, _BrokenKeys(), importFile: file);
+
+    expect(settings.hasKey, isFalse);
+    expect(file.existsSync(), isTrue);
   });
 }
