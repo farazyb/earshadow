@@ -70,7 +70,11 @@ class OpenRouterScorer implements AttemptScorer {
       request.headers
         ..contentType = ContentType.json
         ..set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
-      request.add(utf8.encode(body));
+      // Without a length the body goes out in chunks, which not every server
+      // reads.
+      final bytes = utf8.encode(body);
+      request.contentLength = bytes.length;
+      request.add(bytes);
       final response = await request.close().timeout(timeout);
       final text =
           await response.transform(utf8.decoder).join().timeout(timeout);

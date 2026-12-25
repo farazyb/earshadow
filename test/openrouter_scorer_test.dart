@@ -31,6 +31,7 @@ class _Server {
       requests.add((
         path: request.uri.path,
         auth: request.headers.value(HttpHeaders.authorizationHeader),
+        length: request.headers.contentLength,
         body: body.isEmpty ? <String, dynamic>{} : jsonDecode(body) as Map<String, dynamic>,
       ));
       final (status, text) = answer();
@@ -45,7 +46,7 @@ class _Server {
   final HttpServer _http;
   final (int, String) Function() answer;
   final requests =
-      <({String path, String? auth, Map<String, dynamic> body})>[];
+      <({String path, String? auth, int length, Map<String, dynamic> body})>[];
 
   static Future<_Server> start((int, String) Function() answer) async =>
       _Server(await HttpServer.bind(InternetAddress.loopbackIPv4, 0), answer);
@@ -133,6 +134,15 @@ void main() {
     expect(score.pronunciation, 78);
     expect(score.fluency, 85);
     expect(score.overall, 85);
+  });
+
+  // Bug: sent in chunks, the recording crashed the screen-off check's stand-in
+  // server, which reads the body by its stated length.
+  test('states the length of the request body', () async {
+    await scorer().score(_sentence, _speech());
+
+    // The recording alone, before base64, is a floor for the body's size.
+    expect(server.requests.single.length, greaterThan(_speech().length));
   });
 
   test('accepts marks wrapped in a code fence', () async {
