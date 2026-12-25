@@ -95,11 +95,12 @@ List<int> _silence({bool listChunk = false}) {
     0, 0, 0, 0,
   ];
   final list = [...ascii.encode('LIST'), info.length, 0, 0, 0, ...info];
-  final withList = [...bytes.sublist(0, 36), ...list, ...bytes.sublist(36)];
-  // RIFF size covers the extra chunk.
-  ByteData.sublistView(Uint8List.fromList(withList))
-      .setUint32(4, 36 + list.length + samples * 2, Endian.little);
-  return [...withList, ...List.filled(samples * 2, 0)];
+  return [
+    ...bytes.sublist(0, 36),
+    ...list,
+    ...bytes.sublist(36),
+    ...List.filled(samples * 2, 0),
+  ];
 }
 
 void main() {

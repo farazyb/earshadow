@@ -16,12 +16,18 @@ class _Rig {
     bool brokenMic = false,
     bool unreadable = false,
     Duration micOpens = Duration.zero,
+    Duration micReleases = Duration.zero,
+    Duration saves = Duration.zero,
+    bool silent = false,
     int pass = 70,
   })  : scorer = ScriptedScorer(outcomes),
+        store = MemoryStore(saveDelay: saves),
         recorder = FakeRecorder(
           broken: brokenMic,
           unreadable: unreadable,
           openDelay: micOpens,
+          cancelDelay: micReleases,
+          silent: silent,
         ) {
     engine = SessionEngine(
       pack: threeSentencePack(),
@@ -39,7 +45,7 @@ class _Rig {
 
   final player = FakePlayer();
   final speaker = FakeSpeaker();
-  final store = MemoryStore();
+  final MemoryStore store;
   final mastery = MemoryMastery();
   final ScriptedScorer scorer;
   final FakeRecorder recorder;
@@ -349,14 +355,19 @@ void main() {
     });
   });
 
-  test('a learner who has said nothing is stopped at the plain window', () {
+  // The setup page's promise: "a learner who says nothing by the clip's length
+  // plus 0.8 seconds is told they were not heard".
+  test('a learner who has said nothing is stopped at the plain window and not '
+      'scored', () {
     fakeAsync((async) {
-      final r = _Rig([goodAttempt]);
+      final r = _Rig([goodAttempt], silent: true);
       r.engine.start();
       async.elapse(const Duration(milliseconds: 8700));
       expect(r.recorder.recording, isTrue);
       async.elapse(const Duration(milliseconds: 200));
       expect(r.recorder.recording, isFalse);
+      expect(r.scorer.scored, isEmpty);
+      expect(r.speaker.spoken.last, 'I did not hear you. Try again.');
     });
   });
 
@@ -411,6 +422,144 @@ void main() {
       expect(r.speaker.spoken.last, 'Could not score that attempt.');
       async.elapse(const Duration(seconds: 6));
       expect(r.player.plays, ['s1', 's1']);
+    });
+  });
+
+  // Bug: a pause or stop that arrived while another command was still waiting
+  // was undone, leaving a hidden session that looped and recorded.
+  test('pausing while a passed sentence is being saved stays paused', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt], saves: const Duration(seconds: 1));
+      r.engine.start();
+      // The verdict falls at 8.8 s and the save ends at 9.8 s.
+      async.elapse(_firstVerdict);
+      r.engine.pause();
+      async.elapse(const Duration(seconds: 30));
+
+      expect(r.engine.playing, isFalse);
+      expect(r.player.plays, ['s1']);
+      expect(r.engine.index, 1);
+    });
+  });
+
+  for (final command in ['repeat', 'next', 'back']) {
+    test('stopping while $command waits for the microphone stays stopped', () {
+      fakeAsync((async) {
+        final r = _Rig([goodAttempt], micReleases: const Duration(seconds: 2));
+        r.store.indexes['three'] = 1;
+        r.engine.start();
+        async.elapse(const Duration(seconds: 3));
+
+        switch (command) {
+          case 'repeat':
+            r.engine.repeat();
+          case 'next':
+            r.engine.next();
+          case 'back':
+            r.engine.back();
+        }
+        async.elapse(const Duration(milliseconds: 100));
+        r.engine.stop();
+        async.elapse(const Duration(seconds: 30));
+
+        expect(r.engine.playing, isFalse);
+        expect(r.player.plays, ['s2']);
+        expect(r.speaker.spoken, ['Resuming. Sentence 2 of 3. Scoring is on.']);
+      });
+    });
+  }
+
+  test('a command that arrives while the session is stopping does not restart '
+      'it', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt], micReleases: const Duration(seconds: 2));
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.engine.stop();
+      async.elapse(const Duration(milliseconds: 100));
+      r.engine.repeat();
+      async.elapse(const Duration(seconds: 30));
+
+      expect(r.engine.playing, isFalse);
+      expect(r.player.plays, ['s1']);
+    });
+  });
+
+  // The Scoring screen's promise: "Press next twice to skip one you have not
+  // passed; skipped sentences come back at the end".
+  test('skipping the unpassed last sentence goes back to the first skipped one',
+      () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.store.indexes['three'] = 2;
+      r.mastery.saved['three'] = {'s1': Mastery.skipped};
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      expect(r.speaker.spoken.last, 'Not mastered yet. Press next again to skip.');
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(r.speaker.spoken.last, 'You skipped 2 sentences. Sentence 1.');
+      expect(r.engine.index, 0);
+      expect(r.mastery.saved['three']!['s3'], Mastery.skipped);
+    });
+  });
+
+  test('next on a passed last sentence goes back to a skipped one', () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.store.indexes['three'] = 2;
+      r.mastery.saved['three'] = {'s1': Mastery.skipped, 's3': Mastery.mastered};
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(r.speaker.spoken.last, 'You skipped 1 sentence. Sentence 1.');
+      expect(r.engine.index, 0);
+    });
+  });
+
+  // Bug: the earbuds stayed in call mode after the session had stopped playing,
+  // so other apps' sound stayed affected.
+  test('an interrupted clip lets go of the microphone', () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.engine.start();
+      // The miss is spoken from 8.8 s and the clip plays again from 10.8 s.
+      async.elapse(const Duration(seconds: 11));
+      expect(r.recorder.linkUp, isTrue);
+
+      r.player.interrupt();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(r.recorder.linkUp, isFalse);
+    });
+  });
+
+  test('finishing the pack lets go of the microphone', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt]);
+      r.store.indexes['three'] = 2;
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.recorder.linkUp, isFalse);
+    });
+  });
+
+  test('a microphone that fails to open is let go of', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt], brokenMic: true);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 7));
+
+      expect(r.recorder.linkUp, isFalse);
     });
   });
 }

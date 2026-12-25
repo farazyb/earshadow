@@ -13,8 +13,9 @@ import 'queued_speaker.dart';
 import 'session_handler.dart';
 
 /// The microphone permission is missing, so no session can start: the
-/// service's manifest declares the microphone type, and Android refuses to
-/// raise a foreground service of that type without the permission.
+/// service's manifest declares the microphone type, and Android 14 and newer
+/// refuse to raise a foreground service of that type without the permission.
+/// The app asks for it on every Android version.
 class MicrophoneDenied implements Exception {
   const MicrophoneDenied();
 

@@ -34,7 +34,7 @@ class AttemptScore {
   /// Accuracy of the words the learner said.
   final int vocabulary;
 
-  /// Sounds, stress and intonation against the reference.
+  /// Sounds, stress and intonation.
   final int pronunciation;
 
   /// Pace, pauses and smoothness.

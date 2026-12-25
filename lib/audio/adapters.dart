@@ -122,9 +122,10 @@ class MicAttemptRecorder implements AttemptRecorder {
   /// link alone; otherwise record's default may switch the earbuds to it.
   final bool phoneMic;
 
-  /// Loudest level, in dBFS, that still counts as quiet. Room noise and the
-  /// hiss of earbud microphones sit well below it; speech sits above. Chosen
-  /// without a spoken trial on a phone, so it is the first thing to tune.
+  /// Loudest level, in dBFS, that still counts as quiet; a take that never
+  /// rises above it is not scored. Room noise and the hiss of earbud
+  /// microphones sit well below it; speech sits above. Chosen without a spoken
+  /// trial on a phone, so it is the first thing to tune.
   static const voiceFloorDb = -35.0;
 
   final _voice = StreamController<bool>.broadcast();
@@ -173,7 +174,9 @@ class MicAttemptRecorder implements AttemptRecorder {
   @override
   Future<void> cancel() async {
     await _levels?.cancel();
-    if (await _recorder.isRecording()) await _recorder.cancel();
+    // Also with no take running: record keeps the earbuds' call link up after
+    // stop and drops it only here.
+    await _recorder.cancel();
   }
 }
 

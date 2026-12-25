@@ -145,4 +145,21 @@ void main() {
       expect(r.player.plays, ['s1']);
     });
   });
+
+  // Intent: "moves repeat, next and back": each press of next counts, even one
+  // that lands before the last has taken effect.
+  test('two presses of next at once move two sentences', () {
+    fakeAsync((async) {
+      final r = _Rig();
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.engine.next();
+      r.engine.next();
+      async.elapse(const Duration(seconds: 3));
+
+      expect(r.engine.index, 2);
+      expect(r.speaker.spoken.last, 'Sentence 3.');
+    });
+  });
 }

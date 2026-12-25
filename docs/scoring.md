@@ -1,12 +1,12 @@
 # Scoring and the mastery gate
 
-With scoring on, each practice loop of a sentence becomes: the clip plays, the phone records the learner for the clip's length plus the shadow gap, an audio model marks the attempt, and the phone speaks the result.
+With scoring on, each practice loop of a sentence becomes: the clip plays, the phone records the learner until they stop speaking (see Setup), an audio model marks the attempt, and the phone speaks the result.
 
 ## What is sent where
 
 The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-2.5-flash` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails.
 
-The model judges against the sentence's text, not against the reference audio, and its marks vary between tries. It is rougher than a per-sound scorer; it gates progress and is not a measurement. A recording with no speech in it (peak under 0.5% of full scale) is never sent: the phone says it did not hear the learner.
+The model judges against the sentence's text, not against the reference audio, and its marks vary between tries. It is rougher than a per-sound scorer; it gates progress and is not a measurement. A recording with no speech in it is never sent: when nothing rose above the speech level, or its peak is under 0.5% of full scale, the phone says it did not hear the learner.
 
 The recording is deleted from the phone as soon as it is read. The key is kept in Keystore-backed secure storage on the phone, outside Android's backups, and goes only to OpenRouter. A key preset at build time with `--dart-define` is readable in the APK, so it is only for the stand-in check. At the default model, a session of an hour a day costs about 2 to 4 US dollars a month.
 
@@ -16,7 +16,7 @@ A sentence passes at the pass mark, 70 by default and settable from 40 to 95. Th
 
 - Pass: the sentence is stored as mastered, the phone says the score and moves to the next sentence not yet mastered. When none is left ahead, it says how many sentences were skipped and goes back to the first of them; when none were skipped, passing ends the session.
 - Miss: the phone says the score and the word that was unclear (or the weakest part when the model names no word), and the sentence loops again.
-- Next on a sentence not passed refuses once ("Not mastered yet. Press next again to skip."). A second next straight after, with no other command between, skips it and stores it as skipped. A later pass turns skipped into mastered.
+- Next on a sentence not passed refuses once ("Not mastered yet. Press next again to skip."). A second next straight after, with no other command between, skips it and stores it as skipped. A later pass turns skipped into mastered. On the last sentence, a skip goes back to the first skipped sentence, as a pass does, and so does next on a passed last sentence while any are still skipped.
 - Back and repeat are never gated. Next on a mastered sentence moves on at once.
 - A scoring failure (no network, refused key) is spoken and the loop carries on; the learner can still skip.
 
@@ -32,7 +32,7 @@ Without signal an attempt is spoken as not scored and the sentence stays locked;
 
 ## Microphone
 
-The session's foreground service declares the microphone type next to media playback, so Android records with the screen off. Android refuses to raise a service of that type without the microphone permission, so the app asks for it when a session starts and refuses to start without it, scoring on or off.
+The session's foreground service declares the microphone type next to media playback, so Android records with the screen off. Android 14 and newer refuse to raise a service of that type without the microphone permission. The app asks for it on every Android version when a session starts and refuses to start without it, scoring on or off.
 
 ## Checks
 
