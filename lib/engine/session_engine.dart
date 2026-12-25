@@ -166,7 +166,7 @@ class SessionEngine {
     _log('skip index=$_index');
     const lead = 'Skipped. ';
     if (!last) {
-      await _move(command, _index + 1, 'next', lead: lead);
+      await _move(command, _index + 1, 'next', lead);
     } else if (!await _revisit(command, lead)) {
       _begin(command, 'Last sentence.');
     }
@@ -264,15 +264,12 @@ class SessionEngine {
 
   /// A move takes effect even when a later command has arrived, so every press
   /// of next counts; only the playing is left to the later command.
-  Future<void> _move(int command, int to, String why, {
-    String lead = '',
-    String? cue,
-  }) async {
+  Future<void> _move(int command, int to, String why, [String lead = '']) async {
     _index = to;
     _loops = 0;
     await store.saveIndex(pack.id, _index);
     _log('$why index=$_index');
-    _begin(command, cue ?? '${lead}Sentence ${_index + 1}.');
+    _begin(command, '${lead}Sentence ${_index + 1}.');
   }
 
   /// Goes back to the first skipped sentence; false when none is left.
@@ -287,7 +284,7 @@ class SessionEngine {
       command,
       skipped.first,
       'revisit',
-      lead: '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
+      '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
     );
     return true;
   }
@@ -480,7 +477,7 @@ class SessionEngine {
     final lead = 'Score $overall. Passed. ';
     final ahead = _firstUnmasteredAfter(_index);
     if (ahead != null) {
-      await _move(generation, ahead, 'passed', lead: lead);
+      await _move(generation, ahead, 'passed', lead);
       return true;
     }
     // The end of the pack: go back for the sentences that were skipped.
