@@ -15,7 +15,7 @@ An Android-only Flutter app for language shadowing with the screen off. It is in
 - `service/` the Python processing service (ffmpeg, faster-whisper, VAD segmentation, pack server); see `docs/service.md`.
 - `assets/packs/gettysburg/` the bundled public-domain sample pack (human LibriVox reading); rebuild it with `tool/make_sample_pack.py`.
 - `tool/screen_off_session.sh` the screen-off session check.
-- `tool/voice_session.sh`, `tool/inject_speech.py`, `tool/make_voice_speech.ps1`, `tool/check_voice_offline.py` the voice proof: recorded speech played into the emulator's microphone, and the same speech replayed offline.
+- `tool/voice_session.sh`, `tool/inject_speech.py`, `tool/make_voice_speech.ps1` (or `.py` where Windows voices are not to be had), `tool/check_voice_offline.py` the voice proof: recorded speech played into the emulator's microphone, and the same speech replayed offline.
 
 ## Toolchain
 

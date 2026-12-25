@@ -27,9 +27,9 @@ words such as "next" do not trigger anything while the learner shadows.
   its peak is under twice the quietest window of the last five seconds, never
   under 0.01, and under 0.03 in the first two seconds before the room's level
   is known.
-- If the microphone permission is refused, the session still starts but its
-  foreground service cannot hold the microphone type, so it may stop once the
-  screen is off; the setup screen says so.
+- If the microphone permission is refused, no session starts
+  (`docs/scoring.md`, Microphone). A listener that cannot start for any other
+  reason leaves the session running, and the setup screen says why.
 - Stop takes two phrases. The first "Coach, stop" pauses and says "Paused. To
   end, say stop again after Coach." (the wake word is kept away from "stop" so
   the phone's own speaker cannot count as the second stop); a second one while
@@ -41,6 +41,22 @@ words such as "next" do not trigger anything while the learner shadows.
   foreground service while the activity is alive.
 - The home-screen shortcut "Start shadowing" starts a session, or resumes a
   paused one.
+
+## With scoring on
+
+Commands work while an attempt is being recorded: the listener and the attempt
+recorder each open the microphone. A command throws the take away unscored; the
+command words are in the recording, so a command the spotter misses is scored
+as part of the attempt.
+
+- "Coach, next" on a sentence not passed is held back like a pressed next. The
+  phone says "Not mastered yet. To skip, say next again after Coach.", and a
+  second next skips.
+- "Coach, skip" is deliberate, so it skips at once. The sentence is stored as
+  skipped and comes back at the end of the pack.
+- "Coach, how am I doing" says how many sentences are passed and skipped, and
+  the last score of this sentence in this session. Without scoring it says how
+  many sentences were practised and how often this one played.
 
 ## Keywords
 
@@ -61,6 +77,13 @@ the utterance gate exists.
 `tool/make_voice_speech.ps1 <dir>` (Windows) makes the recordings with the
 Microsoft David and Zira voices: the nine commands behind "Coach", bare command
 words and three decoy sentences, at three speaking rates.
+Elsewhere, `python tool/make_voice_speech.py <dir> <voice.onnx> <voice.onnx>`
+speaks the same phrases with two Piper voices. They are a stand-in: the
+keywords and the gate's limits were tuned on the Windows voices. The voice
+proof on Linux used `en_US-lessac-medium` and `en_US-ryan-medium`; several other
+Piper voices pause longer after "Coach", and the gate then turns away commands
+such as pause, resume, skip and stop. No limit has been tried with a person's
+voice.
 `python tool/check_voice_offline.py <dir> [<clips-dir> ...]` replays them through the app's own
 model and keyword file, after one second of silence at three volumes, and
 prints how many commands match exactly once, every match in speech without a
@@ -74,11 +97,18 @@ them as a false trigger. Both tools need nothing from the phone.
 
 `tool/voice_session.sh <speech-dir> <evidence-dir>` plays recorded speech into
 the emulator's microphone (`tool/inject_speech.py`, emulator started with
-`-grpc 8554`; set `EMULATOR_GRPC_PORT` and `ANDROID_SERIAL` for a second
-emulator) and checks every command, the shortcut and the spoken stop. It plays
+`-grpc 8554 -grpc-use-token`; set `EMULATOR_GRPC_PORT` and `ANDROID_SERIAL` for
+another port or emulator) and checks every command, the shortcut and the spoken
+stop. It plays
 the decoy sentences twice and writes how many matches the gate rejected to
 `result.txt`: a clean run with a count of 0 proves only that the spotter missed
 the decoy, not that the gate worked; the gate is proven by
 `test/utterance_gate_test.dart` and the offline check.
 Injection gain is 0.4 because the emulator amplifies injected audio into
 clipping.
+
+With `SCORING=1`, and the APK built for the stand-in scorer as in
+`docs/scoring.md`, the script instead speaks while an attempt is being
+recorded: a sentence without the wake word, which must reach the scorer, then
+next twice, how am I doing and skip, which must be heard and throw their takes
+away.
