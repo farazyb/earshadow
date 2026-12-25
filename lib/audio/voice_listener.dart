@@ -41,11 +41,6 @@ class SherpaCommandListener implements CommandListener {
   @override
   Stream<VoiceCommand> get commands => _commands.stream;
 
-  /// Asks for the microphone permission. It must be settled before the
-  /// session's foreground service starts: the service declares the microphone
-  /// type, and Android refuses to start such a service without the permission.
-  Future<bool> askPermission() => _recorder.hasPermission();
-
   @override
   Future<void> start() async {
     if (_mic != null) return;

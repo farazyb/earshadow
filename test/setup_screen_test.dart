@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
 import 'package:screenless_shadowing/ui/setup_screen.dart';
-import 'package:screenless_shadowing/voice/session_start.dart';
 
 import 'support/fakes.dart';
 
@@ -22,7 +21,7 @@ void main() {
           loadPacks: () async => [pack],
           start: (p) async {
             started.add(p);
-            return const SessionStart();
+            return null;
           },
           stop: () async {},
           lastPackId: () async => null,

@@ -11,7 +11,6 @@ import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
 import 'queued_speaker.dart';
 import 'session_handler.dart';
-import '../voice/session_start.dart';
 import 'voice_listener.dart';
 
 /// The microphone permission is missing, so no session can start: the
@@ -37,12 +36,13 @@ class SessionLauncher {
   /// Shared by every session: each [AudioRecorder] holds a native recorder
   /// until it is disposed.
   final _microphone = AudioRecorder();
+
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
   final speaker = QueuedCueSpeaker(TtsCueSpeaker());
 
   /// Starts a session and says why voice control is off, if it is.
-  Future<SessionStart> start(Pack pack) async {
+  Future<String?> start(Pack pack) async {
     final prefs = await SharedPreferences.getInstance();
     // Asked before the service starts: see [MicrophoneDenied].
     if (!await _microphone.hasPermission()) {
@@ -88,23 +88,9 @@ class SessionLauncher {
     final listener = SherpaCommandListener(
       log: (m) => debugPrint('[voice] $m'),
     );
-    final micAllowed = await listener.askPermission();
     await _handler!.attach(engine);
     await engine.start();
-    // audio_service starts its service with the microphone type, which Android
-    // refuses without the permission: the session then cannot be relied on
-    // once the screen is off, so the earbud button is not promised either.
-    if (!micAllowed) {
-      await listener.stop();
-      return const SessionStart(
-        voiceProblem:
-            'Voice commands are off, and a session may stop when the '
-            'screen turns off. Allow the microphone for this app in Android '
-            'settings.',
-        screenOffSafe: false,
-      );
-    }
-    return SessionStart(voiceProblem: await _handler!.listenTo(listener));
+    return _handler!.listenTo(listener);
   }
 
   /// Carries on a session that is paused; false when none is running.

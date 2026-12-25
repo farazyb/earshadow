@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
 import 'package:screenless_shadowing/ui/setup_screen.dart';
-import 'package:screenless_shadowing/voice/session_start.dart';
 
 import 'support/fakes.dart';
 
@@ -17,12 +16,9 @@ class _Screen {
   _Screen({
     this.resumes,
     this.voiceProblem,
-    this.screenOffSafe = true,
     this.packsLoaded,
     this.startGate,
   });
-
-  final bool screenOffSafe;
 
   /// Holds start back until completed, as audio setup does.
   final Completer<void>? startGate;
@@ -44,10 +40,7 @@ class _Screen {
       start: (p) async {
         started.add(p);
         await startGate?.future;
-        return SessionStart(
-          voiceProblem: voiceProblem,
-          screenOffSafe: screenOffSafe,
-        );
+        return voiceProblem;
       },
       stop: () async {},
       lastPackId: () async => null,
@@ -147,26 +140,5 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('earbud button still works'), findsOneWidget);
-  });
-
-  testWidgets('a session that cannot keep the microphone does not invite '
-      'turning the screen off', (tester) async {
-    final s = _Screen(
-      voiceProblem:
-          'Voice commands are off, and a session may stop when the '
-          'screen turns off.',
-      screenOffSafe: false,
-    );
-    await tester.pumpWidget(s.build());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start session'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Session running.'), findsOneWidget);
-    expect(find.textContaining('You can turn the screen off'), findsNothing);
-    expect(
-      find.textContaining('may stop when the screen turns off'),
-      findsOneWidget,
-    );
   });
 }
