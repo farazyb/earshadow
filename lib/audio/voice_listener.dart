@@ -188,10 +188,13 @@ class SherpaCommandListener implements CommandListener {
       final file = File('${dir.path}/$name');
       if (await file.exists()) continue;
       final data = await rootBundle.load('assets/voice/$name');
-      await file.writeAsBytes(
+      // Renamed once whole: a copy cut short must not pass for the model.
+      final part = File('${file.path}.part');
+      await part.writeAsBytes(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
         flush: true,
       );
+      await part.rename(file.path);
     }
     return dir.path;
   }
