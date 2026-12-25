@@ -8,8 +8,9 @@ import 'package:screenless_shadowing/ui/setup_screen.dart';
 import 'support/fakes.dart';
 
 void main() {
-  testWidgets('names the pack choice and start button, and starts the pack',
-      (tester) async {
+  testWidgets('names the pack choice and start button, and starts the pack', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final started = <Pack>[];
     final pack = threeSentencePack();
@@ -18,7 +19,10 @@ void main() {
       MaterialApp(
         home: SetupScreen(
           loadPacks: () async => [pack],
-          start: (p) async => started.add(p),
+          start: (p) async {
+            started.add(p);
+            return null;
+          },
           stop: () async {},
           lastPackId: () async => null,
         ),

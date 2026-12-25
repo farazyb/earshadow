@@ -17,10 +17,14 @@ class SetupScreen extends StatefulWidget {
     this.openLibrary,
     this.openScoring,
     this.packsChanged,
+    this.resume,
+    this.listenForShortcut,
   });
 
   final Future<List<Pack>> Function() loadPacks;
-  final Future<void> Function(Pack) start;
+
+  /// Starts the session and returns why voice control is off, if it is.
+  final Future<String?> Function(Pack) start;
   final Future<void> Function() stop;
   final Future<String?> Function() lastPackId;
 
@@ -32,6 +36,12 @@ class SetupScreen extends StatefulWidget {
 
   /// Fires when a pack was downloaded, so the list reloads.
   final Listenable? packsChanged;
+  /// Carries on a paused session; false when none is running.
+  final Future<bool> Function()? resume;
+
+  /// Calls [onStartRequested] each time the home-screen shortcut is used,
+  /// including the launch it caused.
+  final void Function(void Function() onStartRequested)? listenForShortcut;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -42,11 +52,14 @@ class _SetupScreenState extends State<SetupScreen> {
   String? _selectedId;
   bool _running = false;
   String? _error;
+  String? _voiceProblem;
+  bool _shortcutWaiting = false;
 
   @override
   void initState() {
     super.initState();
     widget.packsChanged?.addListener(_load);
+    widget.listenForShortcut?.call(_onShortcut);
     _load();
   }
 
@@ -54,6 +67,18 @@ class _SetupScreenState extends State<SetupScreen> {
   void dispose() {
     widget.packsChanged?.removeListener(_load);
     super.dispose();
+  }
+
+  Future<void> _onShortcut() async {
+    // A cold start delivers the shortcut before the packs have loaded.
+    if (_packs == null) {
+      _shortcutWaiting = true;
+      return;
+    }
+    if (_running && await (widget.resume?.call() ?? Future.value(false))) {
+      return;
+    }
+    if (_selectedId != null && mounted) await _start();
   }
 
   Future<void> _load() async {
@@ -66,25 +91,47 @@ class _SetupScreenState extends State<SetupScreen> {
             ? last
             : (packs.isEmpty ? null : packs.first.id);
       });
+      if (_shortcutWaiting) {
+        _shortcutWaiting = false;
+        await _onShortcut();
+      }
     } on Object catch (e) {
       setState(() => _error = 'Could not load practice material: $e');
     }
   }
 
+  // A cold start delivers the shortcut more than once while the first start
+  // is still setting up; a second start would initialise audio_service again.
+  bool _starting = false;
+
   Future<void> _start() async {
+    if (_starting) return;
+    _starting = true;
     final pack = _packs!.firstWhere((p) => p.id == _selectedId);
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _voiceProblem = null;
+    });
     try {
-      await widget.start(pack);
-      setState(() => _running = true);
+      final voiceProblem = await widget.start(pack);
+      if (!mounted) return;
+      setState(() {
+        _running = true;
+        _voiceProblem = voiceProblem;
+      });
     } on Object catch (e) {
       setState(() => _error = 'Could not start the session: $e');
+    } finally {
+      _starting = false;
     }
   }
 
   Future<void> _stop() async {
     await widget.stop();
-    setState(() => _running = false);
+    setState(() {
+      _running = false;
+      _voiceProblem = null;
+    });
   }
 
   @override
@@ -153,6 +200,23 @@ class _SetupScreenState extends State<SetupScreen> {
                     'Session running. You can turn the screen off. '
                     'Earbud button: one press repeats, two press next, '
                     'three press back.',
+                  ),
+                ),
+              if (_running && _voiceProblem == null)
+                Semantics(
+                  liveRegion: true,
+                  child: const Text(
+                    'Voice: say Coach, then repeat, next, back, skip, pause, '
+                    'resume, stop, where am I, or how am I doing.',
+                  ),
+                ),
+              if (_voiceProblem != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _voiceProblem!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
                 ),
               if (widget.openLibrary != null && !_running) ...[

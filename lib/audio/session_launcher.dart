@@ -11,6 +11,7 @@ import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
 import 'queued_speaker.dart';
 import 'session_handler.dart';
+import 'voice_listener.dart';
 
 /// The microphone permission is missing, so no session can start: the
 /// service's manifest declares the microphone type, and Android 14 and newer
@@ -31,14 +32,17 @@ class SessionLauncher {
 
   SessionHandler? _handler;
   final _player = JustAudioClipPlayer();
+
   /// Shared by every session: each [AudioRecorder] holds a native recorder
   /// until it is disposed.
   final _microphone = AudioRecorder();
+
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
   final speaker = QueuedCueSpeaker(TtsCueSpeaker());
 
-  Future<void> start(Pack pack) async {
+  /// Starts a session and says why voice control is off, if it is.
+  Future<String?> start(Pack pack) async {
     final prefs = await SharedPreferences.getInstance();
     // Asked before the service starts: see [MicrophoneDenied].
     if (!await _microphone.hasPermission()) {
@@ -56,7 +60,8 @@ class SessionLauncher {
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,
       config: const AudioServiceConfig(
-        androidNotificationChannelId: 'app.shadowing.screenless_shadowing.session',
+        androidNotificationChannelId:
+            'app.shadowing.screenless_shadowing.session',
         androidNotificationChannelName: 'Shadowing session',
         androidStopForegroundOnPause: false,
       ),
@@ -80,8 +85,20 @@ class SessionLauncher {
           : null,
       log: (m) => debugPrint('[session] $m'),
     );
+    final listener = SherpaCommandListener(
+      log: (m) => debugPrint('[voice] $m'),
+    );
     await _handler!.attach(engine);
     await engine.start();
+    return _handler!.listenTo(listener);
+  }
+
+  /// Carries on a session that is paused; false when none is running.
+  Future<bool> resume() async {
+    final handler = _handler;
+    if (handler == null || !handler.hasSession) return false;
+    await handler.play();
+    return true;
   }
 
   Future<void> stop() async {

@@ -4,7 +4,8 @@ With scoring on, each practice loop of a sentence becomes: the clip plays, the p
 
 ## What is sent where
 
-The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-2.5-flash` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails.
+The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-2.5-flash` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails. With voice commands, a recording can contain a spoken command
+(`docs/voice-commands.md`, With scoring on).
 
 The model judges against the sentence's text, not against the reference audio, and its marks vary between tries. It is rougher than a per-sound scorer; it gates progress and is not a measurement. A recording with no speech in it is never sent: when nothing rose above the speech level, or its peak is under 0.5% of full scale, the phone says it did not hear the learner.
 
@@ -18,6 +19,7 @@ A sentence passes at the pass mark, 70 by default and settable from 40 to 95. Th
 - Miss: the phone says the score and the word that was unclear (or the weakest part when the model names no word), and the sentence loops again.
 - Next on a sentence not passed refuses once ("Not mastered yet. Press next again to skip."). A second next straight after, with no other command between, skips it and stores it as skipped. A later pass turns skipped into mastered. On the last sentence, a skip goes back to the first skipped sentence, as a pass does, and so does next on a passed last sentence while any are still skipped.
 - Back and repeat are never gated. Next on a mastered sentence moves on at once.
+- A said "Coach, next" is gated like a press, and "Coach, skip" skips at once and stores the sentence as skipped (`docs/voice-commands.md`).
 - A scoring failure (no network, refused key) is spoken and the loop carries on; the learner can still skip.
 
 Mastery lives in the app's preferences per pack (`mastery.mastered.<pack>` and `mastery.skipped.<pack>`).
@@ -37,3 +39,5 @@ The session's foreground service declares the microphone type next to media play
 ## Checks
 
 `tool/screen_off_session.sh` with `SCORING=1` runs the screen-off session against `tool/fake_openrouter.py`, a stand-in for OpenRouter, from an APK built with `--dart-define=OPENROUTER_KEY=standin-key --dart-define=OPENROUTER_URL=http://10.0.2.2:8799/api/v1`. An emulator's microphone is silent unless sound is fed into it, so this run checks recording with the screen off but normally sends nothing to the stand-in; `test/openrouter_scorer_test.dart` covers the request.
+
+`SCORING=1 tool/voice_session.sh` says voice commands while an attempt is being recorded, against the same stand-in (`docs/voice-commands.md`).

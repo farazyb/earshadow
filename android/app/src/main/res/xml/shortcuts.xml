@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The extra's key and value are what the quick_actions plugin turns
+         into a start request for Dart. -->
+    <shortcut
+        android:shortcutId="start_session"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_start_short"
+        android:shortcutLongLabel="@string/shortcut_start_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.shadowing.screenless_shadowing"
+            android:targetClass="app.shadowing.screenless_shadowing.MainActivity">
+            <extra
+                android:name="some unique action key"
+                android:value="start_session" />
+        </intent>
+    </shortcut>
+</shortcuts>

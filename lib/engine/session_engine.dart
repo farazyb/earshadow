@@ -17,6 +17,17 @@ class SessionState {
   final int loops;
 }
 
+/// Spoken after the first stop. The wake word and "stop" are kept apart: the
+/// microphone can hear the phone's own speaker, and "Coach stop" said by the
+/// app would count as the second stop.
+const stopPrompt = 'Paused. To end, say stop again after Coach.';
+
+const _pressSkipPrompt = 'Not mastered yet. Press next again to skip.';
+
+/// Spoken when a said "next" is held back by the gate; the wake word is kept
+/// away from "next" for the same reason as in [stopPrompt].
+const spokenSkipPrompt = 'Not mastered yet. To skip, say next again after Coach.';
+
 /// Plays one sentence on a loop until a command moves on or, with scoring, an
 /// attempt passes it. Repeat restarts the sentence, next and back move one
 /// sentence, each announced by a spoken cue.
@@ -56,6 +67,11 @@ class SessionEngine {
 
   int _index = 0;
   int _loops = 0;
+  int _totalLoops = 0;
+  final _practised = <int>{};
+
+  /// The latest overall score of each sentence scored in this session.
+  final _scores = <String, int>{};
   bool _playing = false;
   Map<String, Mastery> _mastery = {};
 
@@ -77,6 +93,7 @@ class SessionEngine {
 
   int get index => _index;
   bool get playing => _playing;
+  bool _stopAsked = false;
   Sentence get current => pack.sentences[_index];
   SessionState get state =>
       SessionState(index: _index, playing: _playing, loops: _loops);
@@ -107,7 +124,8 @@ class SessionEngine {
     _begin(command, null);
   }
 
-  Future<void> next() async {
+  /// [spoken] words the refusal for a learner who is using their voice.
+  Future<void> next({bool spoken = false}) async {
     final confirmed = _skipPending;
     final command = await _halt();
     if (_locked) {
@@ -115,7 +133,7 @@ class SessionEngine {
         _log('next refused index=$_index not mastered');
         // Armed after _begin, which clears the flag for every other way of
         // starting.
-        if (_begin(command, 'Not mastered yet. Press next again to skip.')) {
+        if (_begin(command, spoken ? spokenSkipPrompt : _pressSkipPrompt)) {
           _skipPending = true;
         }
         return;
@@ -124,12 +142,73 @@ class SessionEngine {
       _log('skip index=$_index');
     }
     if (_index < pack.sentences.length - 1) {
+      _practised.add(_index);
       await _move(command, _index + 1, 'next');
     } else if (!_scoringOn || !await _revisit(command)) {
       _log('next blocked at last index=$_index');
       _begin(command, 'Last sentence.');
     }
   }
+
+  /// Gives up on the current sentence and moves on, without counting it as
+  /// practised. Saying "skip" is deliberate, so unlike [next] on an unpassed
+  /// sentence it needs no second time; with scoring the sentence is recorded as
+  /// skipped and comes back at the end of the pack.
+  Future<void> skip() async {
+    final command = await _halt();
+    final last = _index == pack.sentences.length - 1;
+    if (last && !_scoringOn) {
+      _log('skip blocked at last index=$_index');
+      _begin(command, 'Last sentence.');
+      return;
+    }
+    if (_locked) await _remember(current, Mastery.skipped);
+    _log('skip index=$_index');
+    const lead = 'Skipped. ';
+    if (!last) {
+      await _move(command, _index + 1, 'next', lead);
+    } else if (!await _revisit(command, lead)) {
+      _begin(command, 'Last sentence.');
+    }
+  }
+
+  /// Says where the learner is, then carries on with the same sentence.
+  Future<void> whereAmI() async {
+    _log('where index=$_index');
+    final command = await _halt();
+    _begin(
+      command,
+      'Sentence ${_index + 1} of ${pack.sentences.length}, '
+      '${pack.title}.',
+    );
+  }
+
+  /// Says how far the learner is, then carries on with the same sentence. With
+  /// scoring that is the sentences passed and skipped; without, what was
+  /// practised.
+  Future<void> howAmIDoing() async {
+    _log('progress index=$_index');
+    final command = await _halt();
+    _begin(command, _scoringOn ? _scoreReport() : _practiceReport());
+  }
+
+  String _scoreReport() {
+    int count(Mastery m) =>
+        pack.sentences.where((s) => _mastery[s.id] == m).length;
+    final score = _scores[current.id];
+    final here = score != null
+        ? 'Your last score on this sentence was $score.'
+        : _mastery[current.id] == Mastery.mastered
+            ? 'You have passed this sentence.'
+            : 'No score yet for this sentence.';
+    return '${count(Mastery.mastered)} of ${pack.sentences.length} sentences '
+        'passed, ${count(Mastery.skipped)} skipped. $here';
+  }
+
+  String _practiceReport() =>
+      '${_practised.length} of ${pack.sentences.length} sentences practised. '
+      '$_loops ${_loops == 1 ? 'play' : 'plays'} of this sentence, '
+      '$_totalLoops in this session.';
 
   Future<void> back() async {
     final command = await _halt();
@@ -142,15 +221,38 @@ class SessionEngine {
   }
 
   Future<void> pause() async {
+    _stopAsked = false;
     _log('pause index=$_index');
     await _halt();
     _emit();
   }
 
+  /// Pauses and says so, for a spoken command: without a cue the learner
+  /// cannot tell that the pause was heard.
+  Future<void> pauseWithCue() async {
+    await pause();
+    await speaker.speak('Paused.');
+  }
+
+  /// First "stop" pauses and says how to end; the second, while still paused
+  /// by that first one, returns true and the caller ends the session. Playing
+  /// again, however it starts, or another pause, cancels the pending stop: a
+  /// clip interrupted later halts playback without a pause. A
+  /// misheard "stop" then costs a pause, not the whole screen-off session.
+  Future<bool> stopOrAsk() async {
+    if (_stopAsked && !_playing) return true;
+    await pause();
+    _stopAsked = true;
+    await speaker.speak(stopPrompt);
+    return false;
+  }
+
   Future<void> resume() async {
     if (_playing) return;
     _log('resume index=$_index');
-    _begin(_generation, null);
+    final command = _generation;
+    await speaker.stop();
+    _begin(command, null);
   }
 
   Future<void> stop() async {
@@ -228,6 +330,7 @@ class SessionEngine {
     }
     final generation = ++_generation;
     _skipPending = false;
+    _stopAsked = false;
     _playing = true;
     _emit();
     unawaited(_run(generation, cue));
@@ -256,6 +359,7 @@ class SessionEngine {
         return;
       }
       _loops++;
+      _totalLoops++;
       _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
       final window = Duration(milliseconds: sentence.durationMs) + shadowGap;
@@ -335,6 +439,7 @@ class SessionEngine {
       await s.recorder.cancel();
       return true;
     }
+    _log('attempt recording index=$_index');
     final spoke = await _listen(s.recorder.voice, window, cap);
     if (!live()) return true;
     AttemptScore score;
@@ -355,6 +460,7 @@ class SessionEngine {
     }
     if (!live()) return true;
     final overall = score.overall;
+    _scores[sentence.id] = overall;
     _log('scored index=$_index overall=$overall v=${score.vocabulary} '
         'p=${score.pronunciation} f=${score.fluency}');
     if (overall < s.passScore) {

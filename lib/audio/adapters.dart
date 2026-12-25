@@ -31,10 +31,9 @@ class JustAudioClipPlayer implements ClipPlayer {
     // clip would restart by itself while the session shows paused.
     var timedOut = false;
     await _player.play().timeout(
-          Duration(milliseconds: sentence.durationMs) +
-              const Duration(seconds: 5),
-          onTimeout: () => timedOut = true,
-        );
+      Duration(milliseconds: sentence.durationMs) + const Duration(seconds: 5),
+      onTimeout: () => timedOut = true,
+    );
     final completed =
         !timedOut && _player.processingState == ProcessingState.completed;
     if (completed) {
@@ -58,19 +57,21 @@ class TtsCueSpeaker implements CueSpeaker {
   Future<void>? _ready;
 
   Future<void> _init() => _ready ??= () async {
-        await _tts.awaitSpeakCompletion(true);
-        // Cues are English words, so they must not follow the phone's own
-        // speech language.
-        await _tts.setLanguage('en-US');
-        await _tts.setSpeechRate(0.5);
-      }();
+    await _tts.awaitSpeakCompletion(true);
+    // Cues are English words, so they must not follow the phone's own
+    // speech language.
+    await _tts.setLanguage('en-US');
+    await _tts.setSpeechRate(0.5);
+  }();
 
   @override
   Future<void> speak(String text) async {
     await _init();
     // flutter_tts never completes speak() after an engine error, so a cue
     // that overruns its expected length is dropped rather than hanging.
-    await _tts.speak(text).timeout(
+    await _tts
+        .speak(text)
+        .timeout(
           Duration(seconds: 5, milliseconds: text.length * 150),
           onTimeout: () => _tts.stop(),
         );
