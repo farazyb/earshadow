@@ -41,7 +41,7 @@ Future<void> applyVoiceCommand(
     case VoiceCommand.repeat:
       return engine.repeat();
     case VoiceCommand.next:
-      return engine.next();
+      return engine.next(spoken: true);
     case VoiceCommand.back:
       return engine.back();
     case VoiceCommand.skip:

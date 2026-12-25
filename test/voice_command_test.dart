@@ -3,24 +3,41 @@
 // acts on them". Each command must change the session the way its name says,
 // and the keyword file the spotter loads must hold exactly these commands,
 // each behind the wake word.
+//
+// With scoring on (the captain's ask to make the two features work together:
+// "check voice skip and next against the mastery gate's confirmed skip, and
+// check howAmIDoing") a spoken next is held back as a pressed one is, a spoken
+// skip is recorded as a skip, and how am I doing reports scores.
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
 import 'package:screenless_shadowing/voice/voice_command.dart';
 
 import 'support/fakes.dart';
+import 'support/scoring_fakes.dart';
 
 class _Rig {
-  _Rig() {
+  /// With [outcomes] the session scores each attempt from that script.
+  _Rig([List<Object>? outcomes]) {
     engine = SessionEngine(
       pack: threeSentencePack(),
       player: player,
       speaker: speaker,
       store: store,
+      scoring: outcomes == null
+          ? null
+          : Scoring(
+              recorder: FakeRecorder(),
+              scorer: ScriptedScorer(outcomes),
+              mastery: mastery,
+            ),
     );
   }
+
+  final mastery = MemoryMastery();
 
   final player = FakePlayer();
   final speaker = FakeSpeaker();
@@ -268,6 +285,106 @@ void main() {
         '1 of 3 sentences practised. 1 play of this sentence, 3 in this session.',
       );
       expect(r.engine.playing, isTrue);
+    });
+  });
+
+  test('a spoken next on an unpassed sentence is refused in words for a voice, '
+      'and said again it skips', () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.hear(VoiceCommand.next);
+      async.elapse(const Duration(seconds: 1));
+      expect(r.speaker.spoken.last, spokenSkipPrompt);
+      expect(r.engine.index, 0);
+      expect(r.mastery.saved, isEmpty);
+
+      r.hear(VoiceCommand.next);
+      async.elapse(const Duration(seconds: 1));
+      expect(r.engine.index, 1);
+      expect(r.mastery.saved['three'], {'s1': Mastery.skipped});
+    });
+  });
+
+  test('the spoken refusal never says the wake word right before a command', () {
+    // The microphone can hear the phone's speaker; "Coach next" or "Coach
+    // skip" in the prompt would skip the sentence by itself.
+    expect(
+      spokenSkipPrompt,
+      isNot(matches(RegExp(r'coach\W+(next|skip)', caseSensitive: false))),
+    );
+  });
+
+  test('a spoken skip moves at once, is recorded, and the skipped sentences '
+      'come back at the end', () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.hear(VoiceCommand.skip);
+      async.elapse(const Duration(seconds: 1));
+      expect(r.engine.index, 1);
+      expect(r.speaker.spoken.last, 'Skipped. Sentence 2.');
+      expect(r.mastery.saved['three'], {'s1': Mastery.skipped});
+
+      r.hear(VoiceCommand.skip);
+      async.elapse(const Duration(seconds: 3));
+      r.hear(VoiceCommand.skip);
+      async.elapse(const Duration(seconds: 1));
+
+      expect(r.engine.index, 0);
+      expect(
+        r.speaker.spoken.last,
+        'Skipped. You skipped 3 sentences. Sentence 1.',
+      );
+    });
+  });
+
+  test('how am I doing reports sentences passed and skipped and the last score',
+      () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.engine.start();
+      // Start cue, clip, recording, verdict.
+      async.elapse(const Duration(seconds: 10));
+
+      r.hear(VoiceCommand.howAmIDoing);
+      async.elapse(const Duration(seconds: 1));
+      expect(
+        r.speaker.spoken.last,
+        '0 of 3 sentences passed, 0 skipped. '
+        'Your last score on this sentence was 62.',
+      );
+
+      r.hear(VoiceCommand.skip);
+      async.elapse(const Duration(seconds: 1));
+      r.hear(VoiceCommand.howAmIDoing);
+      async.elapse(const Duration(seconds: 1));
+      expect(
+        r.speaker.spoken.last,
+        '0 of 3 sentences passed, 1 skipped. No score yet for this sentence.',
+      );
+    });
+  });
+
+  test('how am I doing counts a passed sentence, also one passed before this '
+      'session', () {
+    fakeAsync((async) {
+      final r = _Rig([weakAttempt]);
+      r.mastery.saved['three'] = {'s1': Mastery.mastered};
+      r.engine.start();
+      async.elapse(const Duration(seconds: 3));
+
+      r.hear(VoiceCommand.howAmIDoing);
+      async.elapse(const Duration(seconds: 1));
+
+      expect(
+        r.speaker.spoken.last,
+        '1 of 3 sentences passed, 0 skipped. You have passed this sentence.',
+      );
     });
   });
 }
