@@ -1,5 +1,5 @@
-// Intents: SCS-8 "shadowing scores and the mastery gate", with the captain's gate
-// answer "soft: after passing, or by a confirmed skip marked not yet mastered"
+// Intents: the ask for "shadowing scores and the mastery gate", with its gate
+// choice "soft: after passing, or by a confirmed skip marked not yet mastered"
 // and spec 4.1 "only when the system detects a defined proficiency threshold
 // does the application unlock the subsequent chunk".
 import 'package:fake_async/fake_async.dart';
@@ -11,9 +11,18 @@ import 'support/fakes.dart';
 import 'support/scoring_fakes.dart';
 
 class _Rig {
-  _Rig(List<Object> outcomes, {bool brokenMic = false, int pass = 70})
-      : scorer = ScriptedScorer(outcomes),
-        recorder = FakeRecorder(broken: brokenMic) {
+  _Rig(
+    List<Object> outcomes, {
+    bool brokenMic = false,
+    bool unreadable = false,
+    Duration micOpens = Duration.zero,
+    int pass = 70,
+  })  : scorer = ScriptedScorer(outcomes),
+        recorder = FakeRecorder(
+          broken: brokenMic,
+          unreadable: unreadable,
+          openDelay: micOpens,
+        ) {
     engine = SessionEngine(
       pack: threeSentencePack(),
       player: player,
@@ -299,7 +308,7 @@ void main() {
     });
   });
 
-  // The recording window, from the captain's answer on the review card
+  // The recording window, from the choice made for it:
   // "stop after 1 s of silence, at most twice the clip". The 3 s clip ends at
   // 5 s, so the fixed window would end at 8.8 s and the cap falls at 11 s.
   test('a slow speaker is recorded until a second after their last sound', () {
@@ -348,6 +357,60 @@ void main() {
       expect(r.recorder.recording, isTrue);
       async.elapse(const Duration(milliseconds: 200));
       expect(r.recorder.recording, isFalse);
+    });
+  });
+
+  // Bug: a command that arrived before the microphone had opened found nothing
+  // to cancel, so the microphone stayed on after the session was paused.
+  test('pausing while the microphone is still opening leaves it off', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt], micOpens: const Duration(seconds: 1));
+      r.engine.start();
+      // The clip ends at 5 s; the microphone is open a second later.
+      async.elapse(const Duration(milliseconds: 5500));
+      r.engine.pause();
+      async.elapse(const Duration(seconds: 10));
+
+      expect(r.recorder.recording, isFalse);
+      expect(r.scorer.scored, isEmpty);
+    });
+  });
+
+  // Bug: a microphone that failed to open after the learner had moved on
+  // turned scoring off and spoke over the next sentence.
+  test('a microphone failure the learner has moved past changes nothing', () {
+    fakeAsync((async) {
+      final r = _Rig(
+        [goodAttempt],
+        brokenMic: true,
+        micOpens: const Duration(seconds: 1),
+      );
+      r.engine.start();
+      async.elapse(const Duration(milliseconds: 5500));
+      r.engine.repeat();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(
+        r.speaker.spoken,
+        isNot(contains('The microphone is not available. Scoring is off.')),
+      );
+      r.engine.next();
+      async.elapse(const Duration(seconds: 1));
+      expect(r.speaker.spoken.last, 'Not mastered yet. Press next again to skip.');
+    });
+  });
+
+  // Bug: a recording that could not be read back ended the loop in silence
+  // while the session still showed as playing.
+  test('a recording that cannot be read is spoken as not scored', () {
+    fakeAsync((async) {
+      final r = _Rig([goodAttempt], unreadable: true);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(r.speaker.spoken.last, 'Could not score that attempt.');
+      async.elapse(const Duration(seconds: 6));
+      expect(r.player.plays, ['s1', 's1']);
     });
   });
 }

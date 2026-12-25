@@ -57,7 +57,15 @@ class _ScoringScreenState extends State<ScoringScreen> {
           'Enter one or turn scoring off.');
       return;
     }
-    await widget.save(_key.text, _enabled, pass, _phoneMic);
+    try {
+      await widget.save(_key.text, _enabled, pass, _phoneMic);
+    } on Object catch (e) {
+      // The type only: the message of a storage error can carry the value.
+      debugPrint('[scoring] save failed: ${e.runtimeType}');
+      setState(() => _message =
+          'Could not save. This phone could not store the key.');
+      return;
+    }
     setState(() => _message = _enabled
         ? 'Saved. Scoring is on for the next session.'
         : 'Saved. Scoring is off.');

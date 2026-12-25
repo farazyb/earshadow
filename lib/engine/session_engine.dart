@@ -269,18 +269,25 @@ class SessionEngine {
       await s.recorder.start();
     } on Object catch (e) {
       _log('recorder unavailable: ${e.runtimeType}');
+      if (!live()) return true;
       _scoringOn = false;
       await speaker.speak('The microphone is not available. Scoring is off.');
       await Future<void>.delayed(window);
       return !live();
     }
+    // A command that arrived while the microphone was still opening found
+    // nothing to cancel.
+    if (!live()) {
+      await s.recorder.cancel();
+      return true;
+    }
     await _listen(s.recorder.voice, window, cap);
     if (!live()) return true;
-    final wav = await s.recorder.stop();
-    if (!live()) return true;
-    _log('attempt recorded index=$_index bytes=${wav?.length ?? 0}');
     AttemptScore score;
     try {
+      final wav = await s.recorder.stop();
+      if (!live()) return true;
+      _log('attempt recorded index=$_index bytes=${wav?.length ?? 0}');
       if (wav == null) throw const AttemptNotHeard();
       score = await s.scorer.score(sentence, wav);
     } on AttemptNotHeard {

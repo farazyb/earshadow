@@ -1,4 +1,4 @@
-// Intent: SCS-8 scoring switch, OpenRouter key, pass mark and microphone choice
+// Intent: the scoring switch, OpenRouter key, pass mark and microphone choice
 // on the phone, labelled for TalkBack (AGENTS.md), with the key kept apart from
 // the other settings; plus the stored mastery that the gate reads back after the
 // app restarts.
@@ -87,6 +87,38 @@ void main() {
     semantics.dispose();
   });
 
+  // Bug: a refused write to secure storage left Save doing nothing at all.
+  testWidgets('a key the phone cannot store is reported on the screen',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await ScoringSettings.load(
+      await SharedPreferences.getInstance(),
+      _BrokenKeys(),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: ScoringScreen(
+        initialKey: 'sk-or-v1-abc',
+        initialEnabled: true,
+        initialPassScore: 70,
+        initialPhoneMic: false,
+        save: (key, enabled, pass, mic) => settings.save(
+          key: key,
+          enabled: enabled,
+          passScore: pass,
+          phoneMic: mic,
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('Save scoring settings'));
+    await tester.pump();
+
+    expect(
+      find.text('Could not save. This phone could not store the key.'),
+      findsOneWidget,
+    );
+  });
+
   test('scoring is active only with a saved key and the switch on', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -154,8 +186,8 @@ void main() {
     expect(await PrefsMasteryStore(prefs).load('other'), isEmpty);
   });
 
-  // Intent: the captain's choice on the review card, "crew imports the key from
-  // Secrets, debug builds only": a key left in the app's folder moves into the
+  // Intent: the choice that a debug build, and only a debug build, takes the
+  // key over USB: a key left in the app's folder moves into the
   // key store and the file is deleted.
   test('a key left for a debug build moves into the key store and the file goes',
       () async {
@@ -190,7 +222,7 @@ void main() {
     expect(file.existsSync(), isTrue);
   });
 
-  // Review finding: a bad import file must not stop plain practice or the
+  // Intent: a bad import file must not stop plain practice or the
   // settings screen, so the saved key still loads.
   test('an import file that cannot be read leaves the saved key in use',
       () async {

@@ -41,8 +41,8 @@ A pack whose manifest does not parse is left out of the list.
 | `durationMs` | Clip length in milliseconds. |
 | `words` | Spoken words in order. `startMs` and `endMs` are positions in the clip; each word starts at or after the previous one ends and ends inside `durationMs`. |
 
-Word timings are not used by playback yet; later parts (scoring, word lookup) read them.
+Word timings are not used by playback or scoring yet; word lookup is to read them.
 
 ## Sample pack
 
-`assets/packs/gettysburg` holds nine sentences of the Gettysburg Address read by a human, from the LibriVox recording by Shurtagal (public domain). Sentences over 12 seconds are left out. `tool/make_sample_pack.py` cuts the recording into clips and takes word timings from faster-whisper, so they are approximate; it needs ffmpeg and the faster-whisper package. Word timings are not used by playback yet.
+`assets/packs/gettysburg` holds nine sentences of the Gettysburg Address read by a human, from the LibriVox recording by Shurtagal (public domain). Sentences over 12 seconds are left out. `tool/make_sample_pack.py` cuts the recording into clips and takes word timings from faster-whisper, so they are approximate; it needs ffmpeg and the faster-whisper package.

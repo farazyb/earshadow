@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
@@ -6,9 +7,20 @@ import 'package:screenless_shadowing/pack/pack.dart';
 /// Hands out a short recording per attempt, or throws when told the
 /// microphone is unusable.
 class FakeRecorder implements AttemptRecorder {
-  FakeRecorder({this.broken = false});
+  FakeRecorder({
+    this.broken = false,
+    this.unreadable = false,
+    this.openDelay = Duration.zero,
+  });
 
   final bool broken;
+
+  /// The recording cannot be read back when the attempt ends.
+  final bool unreadable;
+
+  /// How long the microphone takes to open. A [cancel] that lands meanwhile
+  /// finds nothing to stop, and the recording still begins.
+  final Duration openDelay;
   var recording = false;
   var started = 0;
 
@@ -21,6 +33,7 @@ class FakeRecorder implements AttemptRecorder {
 
   @override
   Future<void> start() async {
+    if (openDelay > Duration.zero) await Future<void>.delayed(openDelay);
     if (broken) throw StateError('no microphone');
     recording = true;
     started++;
@@ -29,6 +42,7 @@ class FakeRecorder implements AttemptRecorder {
   @override
   Future<List<int>?> stop() async {
     recording = false;
+    if (unreadable) throw const FileSystemException('cannot read attempt.wav');
     return const [1, 2, 3, 4];
   }
 

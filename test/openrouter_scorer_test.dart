@@ -1,4 +1,4 @@
-// Intent: SCS-8 "scoring each attempt through OpenRouter with an audio model
+// Intent: the ask for "scoring each attempt through OpenRouter with an audio model
 // such as Gemini Flash". Guards that a recording of speech is sent as the
 // OpenRouter chat-completions audio input, that the three marks come back, that
 // silence costs no request, and that the key never reaches an error text.

@@ -45,8 +45,8 @@ class ScoringSettings {
   ///
   /// A debug build also takes a key left in [importFile] (see
   /// [debugKeyImportFile]): it moves into the key store and the file is
-  /// deleted, so the crew can hand a phone the key over USB without anyone
-  /// typing it. Release builds never look for the file.
+  /// deleted, so a phone can be handed the key over USB without anyone typing
+  /// it. Release builds never look for the file.
   static Future<ScoringSettings> load(
     SharedPreferences prefs,
     KeyStore keys, {

@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/ports.dart';
@@ -29,6 +30,9 @@ class SessionLauncher {
 
   SessionHandler? _handler;
   final _player = JustAudioClipPlayer();
+  /// Shared by every session: each [AudioRecorder] holds a native recorder
+  /// until it is disposed.
+  final _microphone = AudioRecorder();
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
   final speaker = QueuedCueSpeaker(TtsCueSpeaker());
@@ -36,7 +40,7 @@ class SessionLauncher {
   Future<void> start(Pack pack) async {
     final prefs = await SharedPreferences.getInstance();
     // Asked before the service starts: see [MicrophoneDenied].
-    if (!await MicAttemptRecorder().ensurePermission()) {
+    if (!await _microphone.hasPermission()) {
       throw const MicrophoneDenied();
     }
     final settings = await ScoringSettings.load(
@@ -44,7 +48,10 @@ class SessionLauncher {
       SecureKeyStore(),
       importFile: await ScoringSettings.debugKeyImportFile(),
     );
-    final recorder = MicAttemptRecorder(phoneMic: settings.phoneMic);
+    final recorder = MicAttemptRecorder(
+      recorder: _microphone,
+      phoneMic: settings.phoneMic,
+    );
     _handler ??= await AudioService.init(
       builder: SessionHandler.new,
       config: const AudioServiceConfig(

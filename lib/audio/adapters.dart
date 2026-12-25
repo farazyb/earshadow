@@ -133,9 +133,6 @@ class MicAttemptRecorder implements AttemptRecorder {
   @override
   Stream<bool> get voice => _voice.stream;
 
-  /// Asks for the microphone permission when it is not granted yet.
-  Future<bool> ensurePermission() => _recorder.hasPermission();
-
   @override
   Future<void> start() async {
     final dir = tempDir ?? await getTemporaryDirectory();
