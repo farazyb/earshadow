@@ -19,14 +19,18 @@ words such as "next" do not trigger anything while the learner shadows.
   one catches.
 - `lib/audio/utterance_gate.dart` ignores a match that sits deep inside
   continuous speech: a command is said after a pause (300 ms of quiet) and must
-  be matched within 1.5 s of the first sound (2.5 s for where am I and how am I
-  doing). "The coach told me to go back" matches "coach back" 2.0 s in and is
-  turned away; the log says `voice ignored <keyword> inside a sentence`. The
-  cost: "Coach back" said straight on from a sentence, without a pause, is
-  ignored too. Quiet is judged against the room: a 100 ms window is quiet when
-  its peak is under twice the quietest window of the last five seconds, never
-  under 0.01, and under 0.03 in the first two seconds before the room's level
-  is known.
+  be matched within 2.0 s of the first sound (1.5 s for back, 2.5 s for where
+  am I and how am I doing). "The coach told me to go back" matches "coach back"
+  2.0 s in with the Windows voice and is turned away; the log says `voice
+  ignored <keyword> inside a sentence`. It does not stop every sentence: some
+  synthetic voices had that one matched 1.5 s in or sooner, and one had
+  another sentence matched as "coach stop" 1.3 s in, and both act. Back has
+  the tighter limit because it is the command sentences were most often heard
+  as. The cost: a command said straight on from a sentence, without a pause,
+  is ignored too. Quiet is judged against the room: a 100 ms window is quiet
+  when its peak is under twice the quietest window of the last five seconds,
+  never under 0.01, and under 0.03 in the first two seconds before the room's
+  level is known.
 - If the microphone permission is refused, no session starts
   (`docs/scoring.md`, Microphone). A listener that cannot start for any other
   reason leaves the session running, and the setup screen says why.
@@ -45,9 +49,11 @@ words such as "next" do not trigger anything while the learner shadows.
 ## With scoring on
 
 Commands work while an attempt is being recorded: the listener and the attempt
-recorder each open the microphone. A command throws the take away unscored; the
-command words are in the recording, so a command the spotter misses is scored
-as part of the attempt.
+recorder each open the microphone. A command heard during a take throws the
+take away unsent. The command words can still reach the scoring service: when
+the spotter misses them or the gate turns them away they are scored as part of
+the attempt, and when the take reaches its length limit while they are still
+being said it is sent and only its score is dropped.
 
 - "Coach, next" on a sentence not passed is held back like a pressed next. The
   phone says "Not mastered yet. To skip, say next again after Coach.", and a
@@ -62,7 +68,8 @@ as part of the attempt.
 
 `assets/voice/keywords.txt` is made by `tool/make_voice_keywords.py` (threshold
 0.1, boost 4.0, 3.0 for back). Recorded phrases from two Windows voices at three speaking
-rates, with the sample offset varied, were detected 108 of 108 times offline at
+rates, with the sample offset varied, were detected 108 of 108 times offline by
+the spotter alone (there was no utterance gate yet) at
 these values (87 percent of phrases captured back from the emulator's
 microphone, against 72 percent at boost 2 and threshold 0.25), with no false hit in sentences that hold the command words
 without the wake word. The one text that does hit is one where "coach" is
@@ -79,16 +86,17 @@ Microsoft David and Zira voices: the nine commands behind "Coach", bare command
 words and three decoy sentences, at three speaking rates.
 Elsewhere, `python tool/make_voice_speech.py <dir> <voice.onnx> <voice.onnx>`
 speaks the same phrases with two Piper voices. They are a stand-in: the
-keywords and the gate's limits were tuned on the Windows voices. The voice
-proof on Linux used `en_US-amy-medium` and `en_US-lessac-medium`, quicker than
-their own pace and with no comma after "Coach". At their own pace the gate
-turned away "Coach, stop" and other commands: the match landed about 1.4 s in,
-and the gate counts to the end of the recorder's chunk, past its 1.5 s limit.
-So a person who pauses a little after "Coach" may be ignored; no limit has been
-tried with a person's voice.
+keywords were tuned on the Windows voices. The voice proof on Linux used
+`en_US-amy-medium` and `en_US-lessac-medium` at their own pace. Over ten Piper
+voices, four placements of each clip against the spotter's frames, the spotter
+matched 780 of 1080 commands and the gate turned none of those away; with 1.5 s
+for every command it would have turned away 131. Voices differed widely (32 to
+97 of 108), and so can two placements of one clip. No person's voice has been
+tried.
 `python tool/check_voice_offline.py <dir> [<clips-dir> ...]` replays them through the app's own
 model and keyword file, after one second of silence at three volumes, and
-prints how many commands match exactly once, every match in speech without a
+prints how many commands match exactly once and pass the gate, how many more
+match and are turned away, every match in speech without a
 wake word, and how many of those the gate would turn away, using a port of
 the gate's pause rule, room-relative quiet level and limits. Extra folders of
 clips without a wake word, such as the bundled pack's mp3 clips
