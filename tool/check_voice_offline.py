@@ -9,7 +9,8 @@ and every match in them counts as a false trigger. The check loads the model and
 keyword file bundled in assets/voice/ and plays each file after one second of
 silence at three volumes, then reports:
 
-  - commands: "Coach <command>" recordings matched exactly once as that command;
+  - commands: "Coach <command>" recordings matched exactly once as that command
+    and let through by the gate, and how many more the gate turns away;
   - sentence hits: matches in speech without the wake word, or with the wake word
     inside a sentence, with how far into the speech each came;
   - gated: how many of those hits UtteranceGate (lib/audio/utterance_gate.dart)
@@ -38,7 +39,8 @@ QUIET_FACTOR = 2.0
 STARTUP_WINDOWS = 20
 STARTUP_QUIET_PEAK = 0.03
 QUIET_FLOOR = 0.01
-SHORT_LIMIT = 1.5
+BACK_LIMIT = 1.5
+SHORT_LIMIT = 2.0
 LONG_LIMIT = 2.5
 LONG_COMMANDS = {"coach_where_am_i", "coach_how_am_i_doing"}
 
@@ -100,11 +102,18 @@ def hits(ks, x):
     return out
 
 
+def allowed(keyword, seconds):
+    """Whether the app's gate would act on a match this far into its speech."""
+    if keyword in LONG_COMMANDS:
+        return seconds <= LONG_LIMIT
+    return seconds <= (BACK_LIMIT if keyword == "coach_back" else SHORT_LIMIT)
+
+
 def main():
     speech = sys.argv[1]
     ks = spotter()
     silence = np.zeros(16000, np.float32)
-    commands = right = 0
+    commands = right = rejected = 0
     sentence_hits = []
     clips = [p for d in sys.argv[2:] for p in sorted(glob.glob(f"{d}/*.*"))
              if not p.endswith(".json")]
@@ -116,12 +125,15 @@ def main():
             if name.startswith("coach_"):
                 commands += 1
                 want = "coach_" + name.split("__")[0][len("coach_"):]
-                right += [k for k, _ in found] == [want]
+                once = [k for k, _ in found] == [want]
+                turned_away = once and not allowed(*found[0])
+                rejected += turned_away
+                right += once and not turned_away
             else:
                 sentence_hits += [(name, gain, k, t) for k, t in found]
-    gated = [h for h in sentence_hits
-             if h[3] > (LONG_LIMIT if h[2] in LONG_COMMANDS else SHORT_LIMIT)]
-    print(f"commands: {right} of {commands} matched exactly once as said")
+    gated = [h for h in sentence_hits if not allowed(h[2], h[3])]
+    print(f"commands: {right} of {commands} matched exactly once as said "
+          f"and let through by the gate; {rejected} more turned away")
     for name, gain, k, t in sentence_hits:
         print(f"sentence hit: {name} gain {gain} -> {k} at {t:.1f} s")
     print(f"pack clips played: {len(clips)}")
