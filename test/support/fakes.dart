@@ -57,6 +57,10 @@ class FakeSpeaker implements CueSpeaker {
 }
 
 class MemoryStore implements ProgressStore {
+  MemoryStore({this.saveDelay = Duration.zero});
+
+  /// How long a progress write takes.
+  final Duration saveDelay;
   final indexes = <String, int>{};
   String? lastPack;
 
@@ -64,8 +68,10 @@ class MemoryStore implements ProgressStore {
   Future<int?> loadIndex(String packId) async => indexes[packId];
 
   @override
-  Future<void> saveIndex(String packId, int index) async =>
-      indexes[packId] = index;
+  Future<void> saveIndex(String packId, int index) async {
+    if (saveDelay > Duration.zero) await Future<void>.delayed(saveDelay);
+    indexes[packId] = index;
+  }
 
   @override
   Future<String?> loadLastPackId() async => lastPack;

@@ -9,6 +9,11 @@
 # stayed off, the foreground service and media session are alive and the
 # session kept looping. Exits non-zero on any failed check.
 #
+# SCORING=1: the session scores attempts. The APK must be built with
+#   --dart-define=OPENROUTER_KEY=standin-key --dart-define=OPENROUTER_URL=http://10.0.2.2:8799/api/v1
+# and the script runs tool/fake_openrouter.py on port 8799 as the scoring
+# service, so the loop is gated on scores: next is pressed twice to skip.
+#
 # After the screen goes off the script also unplugs the emulated battery and
 # forces Doze, as on a phone lying idle on battery, and restores both on exit.
 set -euo pipefail
@@ -35,6 +40,16 @@ count() { session_log | grep -c "$1" || true; }
 adb get-state >/dev/null || fail "no device"
 adb install -r "$APK" >/dev/null
 adb shell pm clear "$PKG" >/dev/null
+# The foreground service declares the microphone type, so the app needs the
+# microphone permission before any session; a cleared app has none.
+adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
+SCORING="${SCORING:-0}"
+if [ "$SCORING" = 1 ]; then
+  : > "$OUT/openrouter-requests.log"
+  python "$(dirname "$0")/fake_openrouter.py" 8799 "$OUT/openrouter-requests.log" &
+  FAKE_PID=$!
+  trap 'kill $FAKE_PID 2>/dev/null || true; restore_power' EXIT
+fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb logcat -c
 
@@ -132,21 +147,34 @@ press() {
   adb shell "$cmds"
   sleep 6
 }
-press 1; press 2; press 3
-press 2
-adb shell cmd media_session dispatch next; sleep 6
-adb shell cmd media_session dispatch previous; sleep 6
+if [ "$SCORING" = 1 ]; then
+  # Sentence 1 is never passed (the stand-in marks everything 40), so the
+  # first next is refused and only the second skips it. The run ends on
+  # sentence 2 so the restart check below can see a saved position.
+  press 1; press 2; press 2
+else
+  press 1; press 2; press 3
+  press 2
+  adb shell cmd media_session dispatch next; sleep 6
+  adb shell cmd media_session dispatch previous; sleep 6
+fi
 
 # The presses above must have produced exactly this sequence, in order:
 # 1 press repeat, 2 presses next, 3 presses back, 2 presses next, then the
 # media keys next and previous.
 events() { session_log | grep -oE '\] (repeat|next|back) index=[0-9]+' | sed 's/^] //' | tr '\n' ','; }
 EXPECTED='repeat index=0,next index=1,back index=0,next index=1,next index=2,back index=1,'
+[ "$SCORING" = 1 ] && EXPECTED='repeat index=0,next index=1,'
 ACTUAL="$(events)"
 echo "$ACTUAL" > "$OUT/press-sequence.txt"
 [ "$ACTUAL" = "$EXPECTED" ] || fail "press sequence was '$ACTUAL', expected '$EXPECTED'"
 [ "$(count 'cue spoken')" -ge 1 ] || fail "no spoken cue was logged"
 pass "earbud presses and media keys produced the expected ordered sequence while the screen was off"
+if [ "$SCORING" = 1 ]; then
+  [ "$(count 'next refused index=0')" = 1 ] || fail "the first next on an unpassed sentence was not refused exactly once"
+  [ "$(count 'skip index=0')" = 1 ] || fail "the second next did not skip the sentence exactly once"
+  pass "next was refused once, then skipped the unpassed sentence"
+fi
 
 END_EPOCH=$((START_EPOCH + MINUTES * 60))
 while [ "$(date +%s)" -lt "$END_EPOCH" ]; do sleep 15; done
@@ -155,6 +183,11 @@ adb shell dumpsys power | grep -m1 mWakefulness= | tee "$OUT/wakefulness-end.txt
 grep -q 'mWakefulness=Asleep' "$OUT/wakefulness-end.txt" || fail "screen woke during the session"
 adb shell dumpsys activity services "$PKG" > "$OUT/services.txt"
 grep -q 'isForeground=true' "$OUT/services.txt" || fail "foreground service not running at the end"
+# Android silences a background microphone unless the foreground service holds
+# the microphone type (0x80), so a recording alone proves nothing.
+FGS_TYPES="$(grep -o 'types=0x[0-9a-f]*' "$OUT/services.txt" | head -1 | cut -c7-)"
+[ -n "$FGS_TYPES" ] && [ $((FGS_TYPES & 0x80)) -ne 0 ] || fail "foreground service lacks the microphone type (types=${FGS_TYPES:-none})"
+pass "foreground service holds the microphone type ($FGS_TYPES)"
 adb shell dumpsys media_session > "$OUT/media_session.txt"
 grep -q "$PKG" "$OUT/media_session.txt" || fail "media session gone at the end"
 session_log > "$OUT/session.log"
@@ -172,6 +205,13 @@ session_log | grep 'loop index=' | awk '
     pidx = idx; pn = n; pts = ts }
   END { exit bad > 0 }' > "$OUT/loop-gaps.txt" || fail "loops came closer than two clip lengths: $(head -1 "$OUT/loop-gaps.txt")"
 pass "loops on one sentence stay at least two clip lengths apart"
+if [ "$SCORING" = 1 ]; then
+  [ "$(count 'attempt recorded')" -ge 3 ] || fail "fewer than 3 attempts were recorded with the screen off"
+  grep -q 'bytes=0' "$OUT/session.log" && fail "an attempt recorded no audio"
+  [ "$(count 'recorder unavailable')" = 0 ] || fail "the microphone was refused while the screen was off"
+  pass "$(count 'attempt recorded') attempts were recorded with the screen off ($(count 'scored index') scored, $(count 'attempt not heard') silent, $(count 'score failed') failed)"
+  pass "stand-in scoring service received $(wc -l < "$OUT/openrouter-requests.log") requests"
+fi
 pass "after $MINUTES minutes the screen was still off, the service was foreground, the media session active and loops kept coming ($(count 'loop index') loops)"
 adb logcat -d -v epoch -s flutter > "$OUT/logcat-flutter.txt"
 

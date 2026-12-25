@@ -7,11 +7,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'audio/adapters.dart';
 import 'audio/session_launcher.dart';
 import 'pack/pack_repository.dart';
+import 'scoring/scoring_settings.dart';
 import 'service/service_client.dart';
 import 'service/service_controller.dart';
 import 'service/service_settings.dart';
 import 'service/share_receiver.dart';
 import 'ui/library_screen.dart';
+import 'ui/scoring_screen.dart';
 import 'ui/setup_screen.dart';
 
 void main() {
@@ -96,6 +98,28 @@ class _ShadowingAppState extends State<ShadowingApp> {
     ));
   }
 
+  Future<void> _openScoring() async {
+    final settings = await ScoringSettings.load(
+      await SharedPreferences.getInstance(),
+      SecureKeyStore(),
+      importFile: await ScoringSettings.debugKeyImportFile(),
+    );
+    _navigator.currentState?.push(MaterialPageRoute<void>(
+      builder: (_) => ScoringScreen(
+        initialKey: settings.key,
+        initialEnabled: settings.enabled,
+        initialPassScore: settings.passScore,
+        initialPhoneMic: settings.phoneMic,
+        save: (key, enabled, passScore, phoneMic) => settings.save(
+          key: key,
+          enabled: enabled,
+          passScore: passScore,
+          phoneMic: phoneMic,
+        ),
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -112,6 +136,7 @@ class _ShadowingAppState extends State<ShadowingApp> {
             PrefsProgressStore(await SharedPreferences.getInstance())
                 .loadLastPackId(),
         openLibrary: _openLibrary,
+        openScoring: _openScoring,
         packsChanged: _packsChanged,
       ),
     );

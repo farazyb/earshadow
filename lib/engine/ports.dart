@@ -21,3 +21,88 @@ abstract class ProgressStore {
   Future<String?> loadLastPackId();
   Future<void> saveLastPackId(String packId);
 }
+
+/// How well one spoken attempt matched the sentence, each part 0 to 100.
+class AttemptScore {
+  const AttemptScore({
+    required this.vocabulary,
+    required this.pronunciation,
+    required this.fluency,
+    this.weakestWord,
+  });
+
+  /// Accuracy of the words the learner said.
+  final int vocabulary;
+
+  /// Sounds, stress and intonation.
+  final int pronunciation;
+
+  /// Pace, pauses and smoothness.
+  final int fluency;
+
+  /// The word the model found least clear, when it named one.
+  final String? weakestWord;
+
+  int get overall => ((vocabulary + pronunciation + fluency) / 3).round();
+
+  /// The weakest part, named for the spoken hint after a failed attempt.
+  String get weakest {
+    final parts = {
+      'vocabulary': vocabulary,
+      'pronunciation': pronunciation,
+      'fluency': fluency,
+    };
+    return parts.entries.reduce((a, b) => b.value < a.value ? b : a).key;
+  }
+}
+
+/// The attempt had no speech in it, so there was nothing to score.
+class AttemptNotHeard implements Exception {
+  const AttemptNotHeard();
+}
+
+/// Records the learner's microphone. [stop] returns the recording as WAV
+/// bytes, or null when nothing was captured; [cancel] throws it away.
+abstract class AttemptRecorder {
+  /// While recording, true for each short moment the learner's voice is
+  /// loud enough to be speech and false for each quiet one.
+  Stream<bool> get voice;
+
+  Future<void> start();
+  Future<List<int>?> stop();
+  Future<void> cancel();
+}
+
+/// Scores a WAV recording of the learner against the sentence they shadowed.
+/// Throws [AttemptNotHeard] for a silent recording and any other error when
+/// the score could not be had.
+abstract class AttemptScorer {
+  Future<AttemptScore> score(Sentence sentence, List<int> wav);
+}
+
+enum Mastery { skipped, mastered }
+
+/// Which sentences of a pack the learner passed or skipped.
+abstract class MasteryStore {
+  Future<Map<String, Mastery>> load(String packId);
+
+  /// A sentence that is already mastered stays mastered.
+  Future<void> save(String packId, String sentenceId, Mastery mastery);
+}
+
+/// Everything the engine needs to score attempts and gate progress.
+class Scoring {
+  const Scoring({
+    required this.recorder,
+    required this.scorer,
+    required this.mastery,
+    this.passScore = 70,
+  });
+
+  final AttemptRecorder recorder;
+  final AttemptScorer scorer;
+  final MasteryStore mastery;
+
+  /// Lowest overall score that passes a sentence.
+  final int passScore;
+}
