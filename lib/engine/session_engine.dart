@@ -442,6 +442,7 @@ class SessionEngine {
       await s.recorder.cancel();
       return true;
     }
+    _log('attempt recording index=$_index');
     final spoke = await _listen(s.recorder.voice, window, cap);
     if (!live()) return true;
     AttemptScore score;

@@ -4,7 +4,8 @@
 
 Needs `pip install grpcio grpcio-tools protobuf`, ANDROID_SDK_ROOT (or the
 default Windows SDK folder) for the emulator's emulator_controller.proto, and
-an emulator started with `-grpc 8554`. WAV files are 16-bit mono PCM; any
+an emulator started with `-grpc 8554`, with `-grpc-use-token` added to keep
+that port closed to others on the network. WAV files are 16-bit mono PCM; any
 sample rate up to 48 kHz works. Each file is sent in real time, followed by
 half a second of silence so the spotter sees the end of the phrase.
 """
@@ -31,12 +32,18 @@ def sdk_root() -> pathlib.Path:
 
 
 def grpc_token() -> str:
-    """The emulator writes its gRPC token, if it uses one, to a discovery file."""
-    base = pathlib.Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir()))
-    for ini in sorted((base / "Temp/avd/running").glob("pid_*.ini")):
-        for line in ini.read_text(errors="ignore").splitlines():
-            if line.startswith("grpc.token="):
-                return line.split("=", 1)[1].strip()
+    """The emulator writes its gRPC token, if it uses one, to a discovery file:
+    under LOCALAPPDATA on Windows, under XDG_RUNTIME_DIR on Linux."""
+    dirs = [pathlib.Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir()))
+            / "Temp/avd/running"]
+    if os.environ.get("XDG_RUNTIME_DIR"):
+        dirs.append(pathlib.Path(os.environ["XDG_RUNTIME_DIR"]) / "avd/running")
+    for ini in sorted(p for d in dirs for p in d.glob("pid_*.ini")):
+        lines = ini.read_text(errors="ignore").splitlines()
+        values = dict(line.split("=", 1) for line in lines if "=" in line)
+        # A second emulator on the machine has its own port and token.
+        if values.get("grpc.port", PORT).strip() == PORT:
+            return values.get("grpc.token", "").strip()
     return ""
 
 

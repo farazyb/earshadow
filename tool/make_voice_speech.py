@@ -1,0 +1,53 @@
+"""Makes the recorded speech for the voice proof where Windows voices are not to be had.
+
+    python tool/make_voice_speech.py <output-dir> <voice.onnx> <voice.onnx>
+
+The same phrases as tool/make_voice_speech.ps1, read from that script, spoken by
+two Piper voices at three speaking rates, as 16 kHz mono WAV named
+<phrase>__<speaker>_r<rate>.wav. Needs `pip install piper-tts`, ffmpeg on PATH
+and the voice files with their .json beside them, for example en_US-amy-medium
+and en_US-ryan-medium from https://huggingface.co/rhasspy/piper-voices.
+
+The keyword boosts were tuned on the Windows voices, so results with these
+voices are a stand-in for them, not a repeat.
+"""
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import wave
+
+from piper import PiperVoice, SynthesisConfig
+
+# The .ps1 rate and the phoneme length that sounds about as fast in Piper.
+RATES = {-1: 1.1, 0: 1.0, 2: 0.8}
+
+
+def phrases() -> dict[str, str]:
+    script = pathlib.Path(__file__).with_name("make_voice_speech.ps1").read_text()
+    table = script[script.index("$phrases = @{"):script.index("\n}\n")]
+    return dict(re.findall(r"'(\w+)'='([^']*)'", table))
+
+
+def main() -> None:
+    out = pathlib.Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    for model in sys.argv[2:]:
+        voice = PiperVoice.load(model)
+        speaker = pathlib.Path(model).stem.split("-")[1]
+        for rate, length in RATES.items():
+            for name, text in phrases().items():
+                with tempfile.NamedTemporaryFile(suffix=".wav") as raw:
+                    with wave.open(raw.name, "wb") as w:
+                        voice.synthesize_wav(
+                            text, w, SynthesisConfig(length_scale=length))
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-v", "error", "-i", raw.name,
+                         "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+                         str(out / f"{name}__{speaker}_r{rate}.wav")],
+                        check=True)
+
+
+if __name__ == "__main__":
+    main()
