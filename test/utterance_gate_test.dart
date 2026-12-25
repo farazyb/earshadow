@@ -5,6 +5,8 @@
 // is a sentence, not a command. Each fixture is real recorded speech
 // (Windows voices) and the match sample is where sherpa-onnx's keyword spotter
 // reported it when the recording was replayed after one second of silence.
+// The second bug guarded: a 1.5 s limit for every command turned away "stop",
+// "pause", "skip" and the like from voices that pause after "Coach".
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -65,10 +67,11 @@ void main() {
     expect(gate.allows('coach_back'), isTrue);
   });
 
-  test('the slowest "how am I doing" at 1.8 s is allowed, but a short command'
-      ' that late would not be', () {
+  test('1.8 s after the first sound "how am I doing" and "stop" are allowed, '
+      'but "back" is not', () {
     final gate = gateAt('coach_how_am_i_doing__zira_r2.wav', 1.0, 44800);
     expect(gate.allows('coach_how_am_i_doing'), isTrue);
+    expect(gate.allows('coach_stop'), isTrue);
     expect(gate.allows('coach_back'), isFalse);
   });
 

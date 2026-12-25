@@ -108,6 +108,17 @@ class SherpaCommandListener implements CommandListener {
       samples[i] = view.getInt16(i * 2, Endian.little) / 32768.0;
     }
     _reportLevel(samples);
+    // The gate times a match from the samples it has seen, so it is fed no
+    // further ahead of the spotter than one of its own windows.
+    for (var at = 0; at < count; at += _slice) {
+      final end = at + _slice < count ? at + _slice : count;
+      _spot(spotter, Float32List.sublistView(samples, at, end));
+    }
+  }
+
+  static const _slice = _sampleRate ~/ 10;
+
+  void _spot(sherpa.KeywordSpotter spotter, Float32List samples) {
     _gate.add(samples);
     if (_gate.takeLongPause()) _freshStream();
     final live = _stream!;

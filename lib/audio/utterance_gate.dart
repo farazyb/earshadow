@@ -6,9 +6,12 @@ import 'dart:typed_data';
 ///
 /// A spoken command starts after a pause and ends soon after, while a wake word
 /// inside a sentence ("the coach told me to go back") sits in speech that has
-/// already run for seconds. In recorded speech every command was matched within
-/// 1.2 s of the first sound (1.8 s for the slowest voice on the long phrases),
-/// and the sentence decoy that fooled the spotter was matched 2.0 s in.
+/// already run for seconds. Recorded Windows voices had every command matched
+/// within 1.2 s of the first sound (1.8 s for the slowest on the long
+/// phrases); voices that pause after "Coach" reach 1.9 s on the others.
+/// Sentences that fooled the spotter mostly did so as "coach back", from 1.5 s
+/// in (the one heard on the emulator 2.0 s in), so "back" alone keeps the
+/// tighter limit.
 ///
 /// Quiet is judged against the room, not a fixed level: a bus keeps every
 /// 100 ms window above any level that suits a silent room, and speech from a
@@ -37,7 +40,8 @@ class UtteranceGate {
   static const _startupWindows = 20;
   static const _quietFloor = 0.01;
 
-  static const shortCommandLimit = Duration(milliseconds: 1500);
+  static const backCommandLimit = Duration(milliseconds: 1500);
+  static const shortCommandLimit = Duration(milliseconds: 2000);
   static const longCommandLimit = Duration(milliseconds: 2500);
   static const _longCommands = {'coach_where_am_i', 'coach_how_am_i_doing'};
 
@@ -101,6 +105,8 @@ class UtteranceGate {
     );
     final limit = _longCommands.contains(keyword)
         ? longCommandLimit
+        : keyword == 'coach_back'
+        ? backCommandLimit
         : shortCommandLimit;
     return spoken <= limit;
   }
