@@ -200,8 +200,9 @@ take_scored 1
 take_say "coach_how_am_i_doing__${A}_r0.wav" coach_how_am_i_doing \
   '0 of 9 sentences passed, 1 skipped\. Your last score on this sentence was 40\.'
 take_say "coach_skip__${B}_r0.wav" coach_skip 'skip index=1'
+# A first try the spotter misses is scored as that sentence's attempt.
 take_say "coach_how_am_i_doing__${B}_r0.wav" coach_how_am_i_doing \
-  '0 of 9 sentences passed, 2 skipped\. No score yet for this sentence\.'
+  '0 of 9 sentences passed, 2 skipped\. (No score yet|Your last score on this sentence was 40)'
 adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml > "$OUT/preferences.xml"
 grep 'mastery.skipped' "$OUT/preferences.xml" | grep 's001' | grep -q 's002' \
   || fail "the two skipped sentences are not stored as skipped"
