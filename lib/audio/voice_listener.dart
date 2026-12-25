@@ -75,6 +75,9 @@ class SherpaCommandListener implements CommandListener {
         sampleRate: _sampleRate,
         numChannels: 1,
         audioInterruption: AudioInterruptionMode.none,
+        // The default pauses for good when the microphone in use goes away,
+        // such as an unplugged headset, and then "Coach, resume" is not heard.
+        audioRouteChange: AudioRouteChangeMode.follow,
         androidConfig: AndroidRecordConfig(
           audioSource: AndroidAudioSource.voiceRecognition,
           manageBluetooth: false,
