@@ -80,10 +80,12 @@ words and three decoy sentences, at three speaking rates.
 Elsewhere, `python tool/make_voice_speech.py <dir> <voice.onnx> <voice.onnx>`
 speaks the same phrases with two Piper voices. They are a stand-in: the
 keywords and the gate's limits were tuned on the Windows voices. The voice
-proof on Linux used `en_US-lessac-medium` and `en_US-ryan-medium`; several other
-Piper voices pause longer after "Coach", and the gate then turns away commands
-such as pause, resume, skip and stop. No limit has been tried with a person's
-voice.
+proof on Linux used `en_US-amy-medium` and `en_US-lessac-medium`, quicker than
+their own pace and with no comma after "Coach". At their own pace the gate
+turned away "Coach, stop" and other commands: the match landed about 1.4 s in,
+and the gate counts to the end of the recorder's chunk, past its 1.5 s limit.
+So a person who pauses a little after "Coach" may be ignored; no limit has been
+tried with a person's voice.
 `python tool/check_voice_offline.py <dir> [<clips-dir> ...]` replays them through the app's own
 model and keyword file, after one second of silence at three volumes, and
 prints how many commands match exactly once, every match in speech without a

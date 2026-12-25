@@ -2,11 +2,12 @@
 
     python tool/make_voice_speech.py <output-dir> <voice.onnx> <voice.onnx>
 
-The same phrases as tool/make_voice_speech.ps1, read from that script, spoken by
-two Piper voices at three speaking rates, as 16 kHz mono WAV named
-<phrase>__<speaker>_r<rate>.wav. Needs `pip install piper-tts`, ffmpeg on PATH
-and the voice files with their .json beside them, for example en_US-amy-medium
-and en_US-ryan-medium from https://huggingface.co/rhasspy/piper-voices.
+The same phrases as tool/make_voice_speech.ps1, read from that script but with
+no comma after "Coach", spoken by two Piper voices at three speaking rates, as
+16 kHz mono WAV named <phrase>__<speaker>_r<rate>.wav. Needs
+`pip install piper-tts`, ffmpeg on PATH and the voice files with their .json
+beside them, for example en_US-amy-medium and en_US-lessac-medium from
+https://huggingface.co/rhasspy/piper-voices.
 
 The keyword boosts were tuned on the Windows voices, so results with these
 voices are a stand-in for them, not a repeat.
@@ -20,8 +21,16 @@ import wave
 
 from piper import PiperVoice, SynthesisConfig
 
-# The .ps1 rate and the phoneme length that sounds about as fast in Piper.
-RATES = {-1: 1.1, 0: 1.0, 2: 0.8}
+# Phoneme length for each .ps1 rate. Quicker than the Windows voices sound, and
+# without the comma, because at Piper's own pace the app's spotter matched
+# "Coach, stop" and its like about 1.4 s in, and the utterance gate (1.5 s,
+# counted to the end of the recorder's chunk) turned them away.
+RATES = {-1: 0.75, 0: 0.7, 2: 0.65}
+
+# Silence before each clip, as the Windows voices have. The emulator loses the
+# start of an injected clip: one voice whose clips began at once was never
+# heard without it.
+LEAD_MS = 200
 
 
 def phrases() -> dict[str, str]:
@@ -41,9 +50,11 @@ def main() -> None:
                 with tempfile.NamedTemporaryFile(suffix=".wav") as raw:
                     with wave.open(raw.name, "wb") as w:
                         voice.synthesize_wav(
-                            text, w, SynthesisConfig(length_scale=length))
+                            text.replace("Coach,", "Coach"), w,
+                            SynthesisConfig(length_scale=length))
                     subprocess.run(
                         ["ffmpeg", "-y", "-v", "error", "-i", raw.name,
+                         "-af", f"adelay={LEAD_MS}",
                          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
                          str(out / f"{name}__{speaker}_r{rate}.wav")],
                         check=True)
