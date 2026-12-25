@@ -36,4 +36,4 @@ The session's foreground service declares the microphone type next to media play
 
 ## Checks
 
-`tool/screen_off_session.sh` with `SCORING=1` runs the screen-off session against `tool/fake_openrouter.py`, a stand-in for OpenRouter, from an APK built with `--dart-define=OPENROUTER_KEY=standin-key --dart-define=OPENROUTER_URL=http://10.0.2.2:8799/api/v1`.
+`tool/screen_off_session.sh` with `SCORING=1` runs the screen-off session against `tool/fake_openrouter.py`, a stand-in for OpenRouter, from an APK built with `--dart-define=OPENROUTER_KEY=standin-key --dart-define=OPENROUTER_URL=http://10.0.2.2:8799/api/v1`. An emulator's microphone is silent unless sound is fed into it, so this run checks recording with the screen off but normally sends nothing to the stand-in; `test/openrouter_scorer_test.dart` covers the request.
