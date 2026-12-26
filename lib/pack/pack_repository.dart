@@ -6,12 +6,25 @@ import 'package:path_provider/path_provider.dart';
 
 import 'pack.dart';
 
+/// The bundled reading with long sentences in old English. It keeps the id it
+/// was first bundled under, so saved progress stays.
+const _hardPackId = 'gettysburg-sample';
+
 /// Finds packs bundled in the app and packs copied onto the phone under
-/// `<app files folder>/packs/<name>/manifest.json`.
+/// `<app files folder>/packs/<name>/manifest.json`. The first pack listed is
+/// the one offered before any was practised, so the hard reading comes last.
 class PackRepository {
+  PackRepository({this._externalFiles = getExternalStorageDirectory});
+
+  final Future<Directory?> Function() _externalFiles;
+
   Future<List<Pack>> list() async {
-    final packs = <Pack>[...await _bundled(), ...await _onDevice()];
-    return packs;
+    final bundled = await _bundled();
+    return [
+      ...bundled.where((p) => p.id != _hardPackId),
+      ...await _onDevice(),
+      ...bundled.where((p) => p.id == _hardPackId),
+    ];
   }
 
   Future<List<Pack>> _bundled() async {
@@ -29,7 +42,7 @@ class PackRepository {
   }
 
   Future<List<Pack>> _onDevice() async {
-    final root = await getExternalStorageDirectory();
+    final root = await _externalFiles();
     if (root == null) return const [];
     final dir = Directory('${root.path}/packs');
     if (!await dir.exists()) return const [];

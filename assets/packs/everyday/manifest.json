@@ -1,0 +1,289 @@
+{
+ "format": "screenless-shadowing-pack/1",
+ "id": "everyday-sentences",
+ "title": "Everyday sentences",
+ "language": "en",
+ "license": "Sentences written for this app; computer voice Kokoro-82M v1.0 (af_heart), Apache 2.0",
+ "sentences": [
+  {
+   "id": "s001",
+   "text": "Good morning.",
+   "audio": "clips/001.mp3",
+   "durationMs": 1221,
+   "words": []
+  },
+  {
+   "id": "s002",
+   "text": "How are you today?",
+   "audio": "clips/002.mp3",
+   "durationMs": 1365,
+   "words": []
+  },
+  {
+   "id": "s003",
+   "text": "Nice to meet you.",
+   "audio": "clips/003.mp3",
+   "durationMs": 1468,
+   "words": []
+  },
+  {
+   "id": "s004",
+   "text": "Where are you from?",
+   "audio": "clips/004.mp3",
+   "durationMs": 1371,
+   "words": []
+  },
+  {
+   "id": "s005",
+   "text": "Thank you very much.",
+   "audio": "clips/005.mp3",
+   "durationMs": 1580,
+   "words": []
+  },
+  {
+   "id": "s006",
+   "text": "I am sorry.",
+   "audio": "clips/006.mp3",
+   "durationMs": 1267,
+   "words": []
+  },
+  {
+   "id": "s007",
+   "text": "See you tomorrow.",
+   "audio": "clips/007.mp3",
+   "durationMs": 1358,
+   "words": []
+  },
+  {
+   "id": "s008",
+   "text": "Can you help me?",
+   "audio": "clips/008.mp3",
+   "durationMs": 1363,
+   "words": []
+  },
+  {
+   "id": "s009",
+   "text": "I do not understand.",
+   "audio": "clips/009.mp3",
+   "durationMs": 1655,
+   "words": []
+  },
+  {
+   "id": "s010",
+   "text": "Please say that again.",
+   "audio": "clips/010.mp3",
+   "durationMs": 1602,
+   "words": []
+  },
+  {
+   "id": "s011",
+   "text": "How much is this?",
+   "audio": "clips/011.mp3",
+   "durationMs": 1464,
+   "words": []
+  },
+  {
+   "id": "s012",
+   "text": "I live near here.",
+   "audio": "clips/012.mp3",
+   "durationMs": 1489,
+   "words": []
+  },
+  {
+   "id": "s013",
+   "text": "What time is it?",
+   "audio": "clips/013.mp3",
+   "durationMs": 1383,
+   "words": []
+  },
+  {
+   "id": "s014",
+   "text": "It is cold today.",
+   "audio": "clips/014.mp3",
+   "durationMs": 1509,
+   "words": []
+  },
+  {
+   "id": "s015",
+   "text": "I would like a cup of coffee.",
+   "audio": "clips/015.mp3",
+   "durationMs": 2030,
+   "words": []
+  },
+  {
+   "id": "s016",
+   "text": "Where is the station?",
+   "audio": "clips/016.mp3",
+   "durationMs": 1592,
+   "words": []
+  },
+  {
+   "id": "s017",
+   "text": "My brother lives in a small house.",
+   "audio": "clips/017.mp3",
+   "durationMs": 2272,
+   "words": []
+  },
+  {
+   "id": "s018",
+   "text": "We are going to the park.",
+   "audio": "clips/018.mp3",
+   "durationMs": 1712,
+   "words": []
+  },
+  {
+   "id": "s019",
+   "text": "What time does the shop open?",
+   "audio": "clips/019.mp3",
+   "durationMs": 1991,
+   "words": []
+  },
+  {
+   "id": "s020",
+   "text": "Could you speak a little slower?",
+   "audio": "clips/020.mp3",
+   "durationMs": 1975,
+   "words": []
+  },
+  {
+   "id": "s021",
+   "text": "I went to the market yesterday.",
+   "audio": "clips/021.mp3",
+   "durationMs": 2187,
+   "words": []
+  },
+  {
+   "id": "s022",
+   "text": "She reads a book every evening.",
+   "audio": "clips/022.mp3",
+   "durationMs": 2143,
+   "words": []
+  },
+  {
+   "id": "s023",
+   "text": "Do you have this in blue?",
+   "audio": "clips/023.mp3",
+   "durationMs": 1769,
+   "words": []
+  },
+  {
+   "id": "s024",
+   "text": "I am looking for the bathroom.",
+   "audio": "clips/024.mp3",
+   "durationMs": 2217,
+   "words": []
+  },
+  {
+   "id": "s025",
+   "text": "The bus leaves at half past ten.",
+   "audio": "clips/025.mp3",
+   "durationMs": 2210,
+   "words": []
+  },
+  {
+   "id": "s026",
+   "text": "Can I pay by card here?",
+   "audio": "clips/026.mp3",
+   "durationMs": 1813,
+   "words": []
+  },
+  {
+   "id": "s027",
+   "text": "Let us meet at the front door.",
+   "audio": "clips/027.mp3",
+   "durationMs": 1918,
+   "words": []
+  },
+  {
+   "id": "s028",
+   "text": "I have worked here for two years.",
+   "audio": "clips/028.mp3",
+   "durationMs": 2163,
+   "words": []
+  },
+  {
+   "id": "s029",
+   "text": "We had dinner with some old friends.",
+   "audio": "clips/029.mp3",
+   "durationMs": 2211,
+   "words": []
+  },
+  {
+   "id": "s030",
+   "text": "Turn left at the end of the street.",
+   "audio": "clips/030.mp3",
+   "durationMs": 2211,
+   "words": []
+  },
+  {
+   "id": "s031",
+   "text": "I usually get up at seven in the morning.",
+   "audio": "clips/031.mp3",
+   "durationMs": 2540,
+   "words": []
+  },
+  {
+   "id": "s032",
+   "text": "Could you tell me how to get to the library?",
+   "audio": "clips/032.mp3",
+   "durationMs": 2506,
+   "words": []
+  },
+  {
+   "id": "s033",
+   "text": "I forgot my keys, so I had to wait outside.",
+   "audio": "clips/033.mp3",
+   "durationMs": 3109,
+   "words": []
+  },
+  {
+   "id": "s034",
+   "text": "It was raining, but we went for a walk anyway.",
+   "audio": "clips/034.mp3",
+   "durationMs": 2661,
+   "words": []
+  },
+  {
+   "id": "s035",
+   "text": "If you have time, we can have lunch together.",
+   "audio": "clips/035.mp3",
+   "durationMs": 2659,
+   "words": []
+  },
+  {
+   "id": "s036",
+   "text": "I would like to change my appointment to Friday.",
+   "audio": "clips/036.mp3",
+   "durationMs": 2938,
+   "words": []
+  },
+  {
+   "id": "s037",
+   "text": "He called me last night to say he was late.",
+   "audio": "clips/037.mp3",
+   "durationMs": 2724,
+   "words": []
+  },
+  {
+   "id": "s038",
+   "text": "We should buy some bread before the shop closes.",
+   "audio": "clips/038.mp3",
+   "durationMs": 2858,
+   "words": []
+  },
+  {
+   "id": "s039",
+   "text": "I think the blue one looks better than the red one.",
+   "audio": "clips/039.mp3",
+   "durationMs": 3005,
+   "words": []
+  },
+  {
+   "id": "s040",
+   "text": "When I was a child, our house was close to the sea.",
+   "audio": "clips/040.mp3",
+   "durationMs": 3404,
+   "words": []
+  }
+ ]
+}

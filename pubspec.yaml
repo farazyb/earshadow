@@ -65,9 +65,12 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
+    - assets/packs/everyday/manifest.json
+    - assets/packs/everyday/clips/
     - assets/packs/gettysburg/manifest.json
     - assets/packs/gettysburg/clips/
     - assets/voice/
+    - assets/tones/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

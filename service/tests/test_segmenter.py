@@ -1,6 +1,8 @@
 """Intent (captain, SCS-3 processing-service): "splits speech into sentence clips of
 about 1.5 to 8 seconds at sentence ends and pauses using voice-activity detection",
-with "clip-boundary tests on that recording".
+with "clip-boundary tests on that recording". The approved plan for clearer
+practice lowered the longest clip to 5 seconds, so a sentence is short enough to
+say back.
 
 Fixture: word timings from faster-whisper and speech intervals from its Silero VAD
 for the real 10:11 LibriVox reading of the Declaration of Independence
@@ -30,10 +32,10 @@ def clips(recording):
     return segment(words, speech, duration)
 
 
-def test_every_clip_is_between_1_5_and_8_seconds(clips):
+def test_every_clip_is_between_1_5_and_5_seconds(clips):
     lengths = [c.length for c in clips]
     assert min(lengths) >= 1.5
-    assert max(lengths) <= 8.0
+    assert max(lengths) <= 5.0
 
 
 def test_clips_cover_each_word_once_in_order(recording, clips):
@@ -108,7 +110,7 @@ def test_a_long_unbroken_sentence_is_split_into_phrases_at_commas(recording):
     end = next(i for i, w in enumerate(words) if w.text == "separation.")
     pieces = segment(words[start : end + 1], speech, duration)
     assert len(pieces) >= 4
-    assert max(c.length for c in pieces) <= 8.0
+    assert max(c.length for c in pieces) <= 5.0
     assert pieces[0].words[-1].text == "events,"
     at_comma = sum(c.words[-1].text.endswith(",") for c in pieces[:-1])
     assert at_comma >= (len(pieces) - 1) / 2

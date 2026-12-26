@@ -271,8 +271,8 @@ void main() {
     fakeAsync((async) {
       final r = _Rig();
       r.engine.start();
-      // 2 s cue, then plays start at 2 s and 8.8 s: two plays of sentence 1.
-      async.elapse(const Duration(seconds: 12));
+      // 2 s cue, then plays start at 2 s and 13 s: two plays of sentence 1.
+      async.elapse(const Duration(seconds: 17));
       r.hear(VoiceCommand.next);
       async.elapse(const Duration(seconds: 6));
       expect(r.engine.state.loops, 1);

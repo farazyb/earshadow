@@ -52,7 +52,8 @@ void main() {
     fakeAsync((async) {
       final r = _Rig();
       r.engine.start();
-      async.elapse(const Duration(seconds: 10));
+      // Cue, clip, the 8 s turn, and into the second play.
+      async.elapse(const Duration(seconds: 14));
       r.engine.pause();
       async.elapse(const Duration(seconds: 1));
 
