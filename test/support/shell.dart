@@ -8,6 +8,7 @@ import 'package:screenless_shadowing/audio/session_control.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
 import 'package:screenless_shadowing/meaning/meaning_models.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
+import 'package:screenless_shadowing/review/history.dart';
 import 'package:screenless_shadowing/review/schedule.dart';
 import 'package:screenless_shadowing/scoring/scoring_settings.dart';
 import 'package:screenless_shadowing/ui/app_services.dart';
@@ -66,6 +67,15 @@ class FakeSession implements SessionControl {
     if (voiceProblem != null) {
       status.value = SessionRunning(pack, voiceProblem: voiceProblem);
     }
+  }
+
+  /// The sentences and length of each session over chosen sentences.
+  final startedSentences = <(List<String>, Duration)>[];
+
+  @override
+  Future<void> startSentences(List<PracticeItem> items, Duration length) async {
+    startedSentences.add(([for (final i in items) i.key], length));
+    status.value = const SessionRunning(null);
   }
 
   @override
@@ -142,6 +152,7 @@ class Shell {
     List<Pack>? packs,
     this.packsLoaded,
     this.stored = const {},
+    this.history = const [],
   }) : packs = packs ?? [threeSentencePack()];
 
   final bool welcomeDone;
@@ -154,6 +165,9 @@ class Shell {
 
   /// What the phone already holds in its preferences.
   final Map<String, Object> stored;
+
+  /// The practice history on the phone, oldest first.
+  List<TryRecord> history;
   final session = FakeSession();
   final speaker = InstantSpeaker();
   final translator = FakeTranslator();
@@ -185,6 +199,7 @@ class Shell {
             await packsLoaded?.future;
             return packs;
           },
+          loadHistory: () async => history,
           session: session,
           speaker: speaker,
           meanings: models,
