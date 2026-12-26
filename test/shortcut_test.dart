@@ -18,7 +18,7 @@ void main() {
       await s.pump(tester, settle: false);
       s.shortcut!();
       await tester.pump();
-      expect(s.session.started, isEmpty);
+      expect(s.session.startedToday, isEmpty);
 
       loaded.complete();
       await tester.pump();
@@ -26,7 +26,7 @@ void main() {
       expect(find.text('Get ready'), findsOneWidget);
       await countDown(tester);
 
-      expect(s.session.started.map((p) => p.id), ['three']);
+      expect(s.session.startedToday, [const Duration(minutes: 10)]);
     },
   );
 
@@ -45,7 +45,7 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
 
-    expect(s.session.started.length, 1);
+    expect(s.session.startedToday.length, 1);
   });
 
   testWidgets('a shortcut while a session runs resumes it, not restarts it', (
@@ -59,7 +59,7 @@ void main() {
     s.shortcut!();
     await tester.pumpAndSettle();
 
-    expect(s.session.started.length, 1);
+    expect(s.session.startedToday.length, 1);
     expect(s.session.calls, ['resume']);
   });
 
@@ -76,7 +76,23 @@ void main() {
     s.shortcut!();
     await countDown(tester);
 
-    expect(s.session.started.length, 2);
+    expect(s.session.startedToday.length, 2);
+  });
+
+  // Every sentence passed today is due tomorrow at the earliest, and the
+  // shortcut is used without looking.
+  testWidgets('a shortcut with nothing due says so and starts nothing', (
+    tester,
+  ) async {
+    final s = Shell(stored: {'review.three': passedNotDue(3)});
+    await s.pump(tester);
+
+    s.shortcut!();
+    await countDown(tester);
+
+    expect(s.speaker.spoken, ['Nothing is due today.']);
+    expect(s.session.startedToday, isEmpty);
+    expect(find.text('Get ready'), findsNothing);
   });
 
   testWidgets('shows why voice commands are off', (tester) async {

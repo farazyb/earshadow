@@ -41,6 +41,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   sherpa_onnx: ^2.0.4
   quick_actions: ^1.1.1
+  clock: ^1.1.2
 
 dev_dependencies:
   flutter_test:

@@ -15,7 +15,8 @@ class NoSession extends SessionStatus {
 class SessionRunning extends SessionStatus {
   const SessionRunning(this.pack, {this.state, this.voiceProblem});
 
-  final Pack pack;
+  /// The pack being run in order; null in a timed session across packs.
+  final Pack? pack;
 
   /// Null until the engine has started.
   final SessionState? state;
@@ -28,7 +29,8 @@ class SessionRunning extends SessionStatus {
 class SessionEnded extends SessionStatus {
   const SessionEnded(this.pack, this.summary, this.practised);
 
-  final Pack pack;
+  /// Null after a timed session.
+  final Pack? pack;
   final SessionSummary summary;
 
   /// Time spent playing, pauses left out.
@@ -39,8 +41,13 @@ class SessionEnded extends SessionStatus {
 abstract class SessionControl {
   ValueListenable<SessionStatus> get status;
 
-  /// Throws when the session cannot start, leaving [status] at [NoSession].
+  /// Practises [pack] in order. Throws when the session cannot start, leaving
+  /// [status] at [NoSession].
   Future<void> start(Pack pack);
+
+  /// Practises what is ready across [packs] for [length]. Throws as [start]
+  /// does.
+  Future<void> startToday(List<Pack> packs, Duration length);
 
   Future<void> stop();
   Future<void> resume();
@@ -53,6 +60,9 @@ abstract class SessionControl {
   void dismiss();
 }
 
+/// Said when a timed session has nothing to run.
+const nothingDue = 'Nothing is due today.';
+
 String minutesPractised(Duration practised) {
   if (practised.inSeconds < 60) return 'under a minute';
   final minutes = (practised.inSeconds / 60).round();
@@ -61,11 +71,11 @@ String minutesPractised(Duration practised) {
 
 /// The result as said aloud, for a learner whose screen is off.
 String spokenResult(SessionSummary summary, Duration practised) {
-  final count = summary.scored ? summary.passed : summary.practised;
-  final sentences = count == 1 ? 'sentence' : 'sentences';
+  final sentences = summary.passed == 1 ? 'sentence' : 'sentences';
+  final tomorrow = summary.backTomorrow;
   final word = summary.hardestWord;
-  return 'Session done. $count $sentences '
-      '${summary.scored ? 'passed' : 'practised'} in '
+  return 'Session done. ${summary.passed} $sentences passed in '
       '${minutesPractised(practised)}.'
+      '${tomorrow == 0 ? '' : ' $tomorrow back tomorrow.'}'
       '${word == null ? '' : ' Hardest word: $word.'}';
 }

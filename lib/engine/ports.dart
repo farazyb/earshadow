@@ -108,6 +108,29 @@ class Scoring {
   final int passScore;
 }
 
+/// Hears what was practised, for the review schedule and the history. Every
+/// change is visible to the next read at once; the future is the write to
+/// disk and never fails a session.
+abstract class PracticeLog {
+  /// Whether the sentence was never practised.
+  bool isNew(PracticeItem item);
+
+  /// One play of the sentence with the learner's turn, however it ended.
+  /// [marks] and [unclearWord] are null when the turn was not scored.
+  Future<void> tried(
+    PracticeItem item, {
+    required Duration took,
+    AttemptScore? marks,
+    String? unclearWord,
+  });
+
+  Future<void> passed(PracticeItem item);
+  Future<void> skipped(PracticeItem item);
+
+  /// Whether the sentence now comes back tomorrow.
+  bool backTomorrow(PracticeItem item);
+}
+
 /// Listens to the microphone for the wake word followed by a command.
 /// [commands] emits once per spoken command; [start] throws when the
 /// microphone cannot be used.

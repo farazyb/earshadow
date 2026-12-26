@@ -1,12 +1,20 @@
 // Intent (the approved plan): the Session screen shows the engine's phase as
 // one word with the sentence, Back, Repeat, Pause, Next and an always visible
 // Stop; the state word is never a live region, so TalkBack cannot speak into a
-// recording; the back gesture does not end a session.
+// recording; the back gesture does not end a session. A timed session shows
+// whether the sentence is new and how many minutes are left.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
+import 'package:screenless_shadowing/pack/pack.dart';
 
+import 'support/fakes.dart';
 import 'support/shell.dart';
+
+PracticeItem _item(int index) {
+  final pack = threeSentencePack();
+  return PracticeItem(pack, pack.sentences[index]);
+}
 
 Future<Shell> _running(WidgetTester tester) async {
   final s = Shell()
@@ -23,7 +31,12 @@ SessionState _state(
   SessionPhase phase, {
   int index = 0,
   AttemptResult? result,
+  Duration? timeLeft,
+  bool isNew = false,
 }) => SessionState(
+  item: _item(index),
+  timeLeft: timeLeft,
+  isNew: isNew,
   index: index,
   playing: phase != SessionPhase.paused,
   loops: 0,
@@ -66,7 +79,12 @@ void main() {
       _state(
         SessionPhase.score,
         index: 1,
-        result: const AttemptResult(index: 0, score: 85, passed: true),
+        result: AttemptResult(
+          index: 0,
+          score: 85,
+          passed: true,
+          item: _item(0),
+        ),
       ),
     );
     await tester.pump();
@@ -74,6 +92,34 @@ void main() {
     expect(find.text('85'), findsOneWidget);
     expect(find.text('Passed'), findsOneWidget);
     expect(find.text('Sentence number 1.'), findsOneWidget);
+  });
+
+  testWidgets('a timed session says new or back again and the minutes left', (
+    tester,
+  ) async {
+    final s = await _running(tester);
+
+    s.session.report(
+      _state(
+        SessionPhase.listen,
+        isNew: true,
+        timeLeft: const Duration(minutes: 7, seconds: 30),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Sentence 1, new'), findsOneWidget);
+    expect(find.text('8 min left'), findsOneWidget);
+
+    s.session.report(
+      _state(
+        SessionPhase.listen,
+        index: 1,
+        timeLeft: const Duration(seconds: 20),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Sentence 2, back again'), findsOneWidget);
+    expect(find.text('1 min left'), findsOneWidget);
   });
 
   testWidgets('its buttons drive the session and Stop ends it at once', (

@@ -9,6 +9,8 @@ import '../engine/ports.dart';
 import '../engine/session_engine.dart';
 import '../pack/pack.dart';
 import '../scoring/openrouter_scorer.dart';
+import '../review/history.dart';
+import '../review/review_book.dart';
 import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
 import 'queued_speaker.dart';
@@ -52,7 +54,6 @@ class SessionLauncher implements SessionControl {
 
   SessionEngine? _engine;
   StreamSubscription<SessionState>? _states;
-  final _playing = Stopwatch();
 
   /// Bumped by every start and end, so work left over from an earlier session
   /// can tell that it is no longer wanted.
@@ -74,7 +75,18 @@ class SessionLauncher implements SessionControl {
   }
 
   @override
-  Future<void> start(Pack pack) async {
+  Future<void> start(Pack pack) => _start(pack);
+
+  @override
+  Future<void> startToday(List<Pack> packs, Duration length) =>
+      _start(null, packs: packs, length: length);
+
+  /// Runs [pack] in order, or without one a timed session over [packs].
+  Future<void> _start(
+    Pack? pack, {
+    List<Pack> packs = const [],
+    Duration length = Duration.zero,
+  }) async {
     if (_status.value is SessionRunning) return;
     final generation = ++_generation;
     bool stale() => generation != _generation;
@@ -106,25 +118,59 @@ class SessionLauncher implements SessionControl {
       _handler = handler;
       if (stale()) return;
       await _player.stop();
-      final engine = SessionEngine(
-        pack: pack,
-        player: _player,
-        speaker: speaker,
-        store: PrefsProgressStore(prefs),
-        scoring: settings.active
-            ? Scoring(
-                recorder: recorder,
-                scorer: OpenRouterScorer(
-                  apiKey: settings.key,
-                  model: settings.model ?? OpenRouterScorer.defaultModel,
-                  baseUrl: settings.baseUrl ?? 'https://openrouter.ai/api/v1',
-                ),
-                mastery: PrefsMasteryStore(prefs),
-                passScore: settings.passScore,
-              )
-            : null,
-        log: (m) => debugPrint('[session] $m'),
+      final mastery = PrefsMasteryStore(prefs);
+      final store = PrefsProgressStore(prefs);
+      final scoring = settings.active
+          ? Scoring(
+              recorder: recorder,
+              scorer: OpenRouterScorer(
+                apiKey: settings.key,
+                model: settings.model ?? OpenRouterScorer.defaultModel,
+                baseUrl: settings.baseUrl ?? 'https://openrouter.ai/api/v1',
+              ),
+              mastery: mastery,
+              passScore: settings.passScore,
+            )
+          : null;
+      void log(String m) => debugPrint('[session] $m');
+      final book = ReviewBook(
+        prefs,
+        mastery: mastery,
+        history: await FileHistory.open(),
+        log: log,
       );
+      await book.load(pack == null ? packs : [pack]);
+      if (stale()) return;
+      final SessionEngine engine;
+      if (pack != null) {
+        engine = SessionEngine(
+          pack: pack,
+          player: _player,
+          speaker: speaker,
+          store: store,
+          scoring: scoring,
+          practice: book,
+          log: log,
+        );
+      } else {
+        final items = book.ready(packs).inOrder;
+        if (items.isEmpty) {
+          _status.value = const NoSession();
+          await handler.stop();
+          await speaker.speak(nothingDue);
+          return;
+        }
+        engine = SessionEngine.timed(
+          items: items,
+          length: length,
+          player: _player,
+          speaker: speaker,
+          store: store,
+          scoring: scoring,
+          practice: book,
+          log: log,
+        );
+      }
       final listener = SherpaCommandListener(
         log: (m) => debugPrint('[voice] $m'),
       );
@@ -140,9 +186,6 @@ class SessionLauncher implements SessionControl {
         return;
       }
       _engine = engine;
-      _playing
-        ..stop()
-        ..reset();
       _states = engine.states.listen(
         (state) => _onState(pack, state),
         // The system can stop the handler itself, as when its notification is
@@ -173,15 +216,28 @@ class SessionLauncher implements SessionControl {
     }
   }
 
-  void _onState(Pack pack, SessionState state) {
+  void _onState(Pack? pack, SessionState state) {
     final running = _status.value;
     if (running is! SessionRunning) return;
-    state.playing ? _playing.start() : _playing.stop();
     _status.value = SessionRunning(
       pack,
       state: state,
       voiceProblem: running.voiceProblem,
     );
+    if (state.over) unawaited(_timeOver());
+  }
+
+  /// A timed session ran out. The result is said while the service is still
+  /// up, so that it is heard with the screen off; the app stays open to show
+  /// it.
+  Future<void> _timeOver() async {
+    final ended = _end();
+    final generation = _generation;
+    await _handler?.detach();
+    if (ended != null && generation == _generation) {
+      await speaker.speak(spokenResult(ended.summary, ended.practised));
+    }
+    if (generation == _generation) await _handler?.stop();
   }
 
   /// Takes the session off the screens at once and returns its result; null
@@ -193,13 +249,12 @@ class SessionLauncher implements SessionControl {
     _engine = null;
     unawaited(_states?.cancel());
     _states = null;
-    _playing.stop();
     if (running is! SessionRunning) return null;
     if (engine == null) {
       _status.value = const NoSession();
       return null;
     }
-    final ended = SessionEnded(running.pack, engine.summary, _playing.elapsed);
+    final ended = SessionEnded(running.pack, engine.summary, engine.practised);
     _status.value = ended;
     return ended;
   }

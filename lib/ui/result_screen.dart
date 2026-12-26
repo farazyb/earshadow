@@ -14,13 +14,14 @@ class ResultScreen extends StatelessWidget {
 
   final SessionEnded ended;
   final VoidCallback onDone;
-  final VoidCallback onCarryOn;
+  /// Null when nothing is left to practise.
+  final VoidCallback? onCarryOn;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final summary = ended.summary;
-    final count = summary.scored ? summary.passed : summary.practised;
+    final count = summary.passed;
     final sentences = count == 1 ? 'sentence' : 'sentences';
     final word = summary.hardestWord;
     return PopScope(
@@ -45,24 +46,17 @@ class ResultScreen extends StatelessWidget {
                       CountCard(
                         count: '$count',
                         lines: [
-                          '$sentences ${summary.scored ? 'passed' : 'practised'}',
+                          '$sentences passed',
                           'in ${minutesPractised(ended.practised)}',
                         ],
                       ),
-                      if (summary.skipped > 0)
-                        ListTile(
-                          title: const Text('Skipped'),
-                          // Only the gate brings a skipped sentence back.
-                          subtitle: summary.scored
-                              ? const Text(
-                                  'They come back at the end of the pack.',
-                                )
-                              : null,
-                          trailing: Text(
-                            '${summary.skipped}',
-                            style: theme.textTheme.titleLarge,
-                          ),
+                      ListTile(
+                        title: const Text('Back tomorrow'),
+                        trailing: Text(
+                          '${summary.backTomorrow}',
+                          style: theme.textTheme.titleLarge,
                         ),
+                      ),
                       if (word != null)
                         ListTile(
                           title: const Text('Hardest word'),
@@ -75,17 +69,19 @@ class ResultScreen extends StatelessWidget {
                   ),
                 ),
                 BigButton(label: 'Done', onPressed: onDone),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 80,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      textStyle: theme.textTheme.titleLarge,
+                if (onCarryOn != null) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 80,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        textStyle: theme.textTheme.titleLarge,
+                      ),
+                      onPressed: onCarryOn,
+                      child: const Text('Carry on'),
                     ),
-                    onPressed: onCarryOn,
-                    child: const Text('Carry on'),
                   ),
-                ),
+                ],
               ],
             ),
           ),

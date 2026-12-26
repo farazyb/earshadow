@@ -3,7 +3,9 @@
 // the screens of the approved final-version plan: the app opens on Today with a
 // labelled bottom bar, Start always shows Get ready with a spoken 3, 2, 1 and
 // Cancel, a stopped session shows its result, and the first launch asks for the
-// microphone without needing a key.
+// microphone without needing a key. Today runs a 5, 10 (default) or 20 minute
+// session across packs, and the result gives the passes, what is back
+// tomorrow and the hardest word.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/audio/session_control.dart';
@@ -22,11 +24,16 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('^$label\n')), findsOneWidget);
     }
     expect(find.bySemanticsLabel('Start practice'), findsOneWidget);
-    expect(find.text('Three'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^3\nsentences ready\n0 back again, 3 new$'),
+      ),
+      findsOneWidget,
+    );
     semantics.dispose();
   });
 
-  testWidgets('Start counts 3, 2, 1 aloud on Get ready, then starts the pack', (
+  testWidgets('Start counts 3, 2, 1 aloud on Get ready, then runs 10 minutes', (
     tester,
   ) async {
     final s = Shell();
@@ -38,12 +45,40 @@ void main() {
 
     expect(find.text('Get ready'), findsOneWidget);
     expect(find.text('Earbuds connected'), findsOneWidget);
-    expect(s.session.started, isEmpty);
+    expect(s.session.startedToday, isEmpty);
 
     await countDown(tester);
 
     expect(s.speaker.spoken, ['Earbuds connected.', '3', '2', '1']);
-    expect(s.session.started.single.id, 'three');
+    expect(s.session.startedToday, [const Duration(minutes: 10)]);
+  });
+
+  testWidgets('the chosen length is used and kept', (tester) async {
+    final s = Shell();
+    await s.pump(tester);
+
+    await tester.tap(find.text('5 min'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start practice'));
+    await tester.pump();
+    await tester.tap(find.text('Start now'));
+    await tester.pumpAndSettle();
+
+    expect(s.session.startedToday, [const Duration(minutes: 5)]);
+    expect(s.prefs.getInt('today.minutes'), 5);
+  });
+
+  testWidgets('a pack shows when each sentence comes back', (tester) async {
+    final s = Shell(stored: {'review.three': passedNotDue(1)});
+    await s.pump(tester);
+    await tester.tap(find.text('Packs'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Three'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Passed, back in 7 days'), findsOneWidget);
+    expect(find.text('New'), findsNWidgets(2));
   });
 
   testWidgets('Cancel on Get ready starts nothing', (tester) async {
@@ -55,7 +90,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await countDown(tester);
 
-    expect(s.session.started, isEmpty);
+    expect(s.session.startedToday, isEmpty);
     expect(find.text('Start practice'), findsOneWidget);
   });
 
@@ -97,6 +132,8 @@ void main() {
     expect(find.text('Session done'), findsOneWidget);
     expect(find.text('sentences passed'), findsOneWidget);
     expect(find.text('in 5 minutes'), findsOneWidget);
+    expect(find.text('Back tomorrow'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
     expect(find.text('station'), findsOneWidget);
 
     await tester.tap(find.text('Done'));
@@ -105,9 +142,8 @@ void main() {
     expect(find.text('Start practice'), findsOneWidget);
   });
 
-  // Bug: the result of a Just repeat session promised that skipped sentences
-  // come back, which only the mastery gate does.
-  testWidgets('a Just repeat result does not promise skipped sentences back', (
+  // "Without scoring, Next after a full play counts as a pass."
+  testWidgets('a Just repeat result counts passes and what is back tomorrow', (
     tester,
   ) async {
     final s = Shell();
@@ -120,8 +156,8 @@ void main() {
     s.session.end(scored: false);
     await tester.pumpAndSettle();
 
-    expect(find.text('Skipped'), findsOneWidget);
-    expect(find.textContaining('come back'), findsNothing);
+    expect(find.text('sentences passed'), findsOneWidget);
+    expect(find.text('Back tomorrow'), findsOneWidget);
   });
 
   testWidgets('shows why a session could not start', (tester) async {
@@ -168,7 +204,7 @@ void main() {
     expect(find.text('Start practice'), findsOneWidget);
   });
 
-  test('the result is said with its count, time and hardest word', () {
+  test('the result is said with minutes, passes, tomorrow and word', () {
     final s = Shell();
     s.session.status.value = SessionRunning(s.packs.first);
     s.session.end();
@@ -176,7 +212,8 @@ void main() {
 
     expect(
       spokenResult(ended.summary, ended.practised),
-      'Session done. 2 sentences passed in 5 minutes. Hardest word: station.',
+      'Session done. 2 sentences passed in 5 minutes. 4 back tomorrow. '
+      'Hardest word: station.',
     );
   });
 }

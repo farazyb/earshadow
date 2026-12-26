@@ -60,7 +60,8 @@ being said it is sent and only its score is dropped.
   phone says "Not mastered yet. To skip, say next again after Coach.", and a
   second next skips.
 - "Coach, skip" is deliberate, so it skips at once. The sentence is stored as
-  skipped and comes back at the end of the pack.
+  skipped; a pack run comes back to it at the end, Today's session leaves it
+  for tomorrow (`docs/review.md`).
 - "Coach, how am I doing" says how many sentences are passed and skipped, and
   the last score of this sentence in this session. Without scoring it says how
   many sentences were practised and how often this one played.

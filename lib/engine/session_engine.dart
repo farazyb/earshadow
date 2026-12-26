@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 import '../pack/pack.dart';
 import 'ports.dart';
 
@@ -14,7 +16,11 @@ class AttemptResult {
     required this.score,
     required this.passed,
     this.unclearWord,
+    this.item,
   });
+
+  /// What was scored; with [index] it may no longer be the current one.
+  final PracticeItem? item;
 
   /// The sentence that was scored, which after a pass is no longer the current
   /// one.
@@ -32,7 +38,11 @@ class SessionSummary {
     required this.practised,
     required this.skipped,
     this.hardestWord,
+    this.backTomorrow = 0,
   });
+
+  /// Sentences practised in this session that come back tomorrow.
+  final int backTomorrow;
 
   /// Whether attempts were marked, which decides if [passed] means anything.
   final bool scored;
@@ -58,6 +68,10 @@ class SessionState {
     this.phase = SessionPhase.paused,
     this.result,
     this.finished = false,
+    this.item,
+    this.isNew = false,
+    this.timeLeft,
+    this.over = false,
   });
 
   final int index;
@@ -73,7 +87,23 @@ class SessionState {
 
   /// The last sentence of the pack was passed, so nothing is left to play.
   final bool finished;
+
+  /// The sentence at [index].
+  final PracticeItem? item;
+
+  /// Whether [item] had never been practised when this session reached it.
+  final bool isNew;
+
+  /// What is left of a timed session; null without a time limit.
+  final Duration? timeLeft;
+
+  /// A timed session ran out of time or sentences: the caller ends it.
+  final bool over;
 }
+
+/// Whole minutes left, as said and shown; never 0 while something is left.
+int minutesLeft(Duration left) =>
+    left <= Duration.zero ? 0 : (left.inSeconds / 60).ceil().clamp(1, 1 << 30);
 
 /// Spoken after the first stop. The wake word and "stop" are kept apart: the
 /// microphone can hear the phone's own speaker, and "Coach stop" said by the
@@ -89,19 +119,45 @@ const spokenSkipPrompt = 'Not mastered yet. To skip, say next again after Coach.
 /// Plays one sentence on a loop until a command moves on or, with scoring, an
 /// attempt passes it. Repeat restarts the sentence, next and back move one
 /// sentence, each announced by a spoken cue.
+///
+/// It runs either one pack in order, resuming where it was left, or a timed
+/// session over a list of sentences, in which each must be passed again and a
+/// skipped one is left for tomorrow.
 class SessionEngine {
   SessionEngine({
-    required this.pack,
+    required Pack pack,
     required this.player,
     required this.speaker,
     required this.store,
     this.scoring,
+    this.practice,
     this.log,
     this.shadowGap = const Duration(milliseconds: 800),
     this.trailingSilence = const Duration(seconds: 1),
-  });
+  }) : length = null,
+       _items = [for (final s in pack.sentences) PracticeItem(pack, s)];
 
-  final Pack pack;
+  /// A session that ends with the sentence in progress once [length] of
+  /// playing time has passed, or when [items] run out.
+  SessionEngine.timed({
+    required List<PracticeItem> items,
+    required Duration this.length,
+    required this.player,
+    required this.speaker,
+    required this.store,
+    this.scoring,
+    this.practice,
+    this.log,
+    this.shadowGap = const Duration(milliseconds: 800),
+    this.trailingSilence = const Duration(seconds: 1),
+  }) : assert(items.isNotEmpty),
+       _items = List.of(items);
+
+  final List<PracticeItem> _items;
+
+  /// How long a timed session runs, pauses left out; null for a pack run.
+  final Duration? length;
+
   final ClipPlayer player;
   final CueSpeaker speaker;
   final ProgressStore store;
@@ -110,6 +166,9 @@ class SessionEngine {
   /// scored and a sentence must be passed, or skipped by a confirmed second
   /// press of next, before the session moves on.
   final Scoring? scoring;
+
+  /// Null where nothing is kept about what was practised.
+  final PracticeLog? practice;
   final void Function(String)? log;
 
   /// Silence after each play, added to the clip's own length, so the learner
@@ -141,6 +200,23 @@ class SessionEngine {
   final _unclear = <String>[];
   Map<String, Mastery> _mastery = {};
 
+  /// Runs while the session plays.
+  late final Stopwatch _time = clock.stopwatch();
+
+  /// The clip just heard and when its play began, until the learner's turn on
+  /// it is over and it is logged.
+  ({PracticeItem item, Duration from})? _round;
+
+  /// Sentences something was logged about, for the summary.
+  final _touched = <String, PracticeItem>{};
+
+  /// Sentences that were new when this session reached them.
+  final _fresh = <String>{};
+
+  /// The timed session has run out; no command may start it again.
+  bool _ended = false;
+  bool _over = false;
+
   /// False once the microphone proved unusable, so the session carries on as
   /// a plain loop instead of gating on scores it can never get.
   bool _scoringOn = false;
@@ -160,7 +236,23 @@ class SessionEngine {
   int get index => _index;
   bool get playing => _playing;
   bool _stopAsked = false;
-  Sentence get current => pack.sentences[_index];
+  PracticeItem get item => _items[_index];
+  Pack get pack => item.pack;
+  Sentence get current => item.sentence;
+  bool get _timed => length != null;
+  bool get _last => _index == _items.length - 1;
+
+  /// Playing time so far.
+  Duration get practised => _time.elapsed;
+
+  Duration? get _timeLeft {
+    final limit = length;
+    if (limit == null) return null;
+    final left = limit - _time.elapsed;
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  bool get _timeUp => _timeLeft == Duration.zero;
   SessionState get state {
     final phase = _playing ? _phase : SessionPhase.paused;
     return SessionState(
@@ -170,6 +262,10 @@ class SessionEngine {
       phase: phase,
       result: phase == SessionPhase.score ? _result : null,
       finished: _finished,
+      item: item,
+      isNew: _fresh.contains(item.key),
+      timeLeft: _timeLeft,
+      over: _over,
     );
   }
 
@@ -189,6 +285,10 @@ class SessionEngine {
       practised: _heard.length,
       skipped: _skippedNow.difference(_passedNow).length,
       hardestWord: hardest,
+      backTomorrow:
+          _touched.values
+              .where((i) => practice?.backTomorrow(i) ?? false)
+              .length,
     );
   }
 
@@ -196,26 +296,41 @@ class SessionEngine {
   /// recorded as part of an attempt.
   void announce(String text) => _note = text;
 
-  /// Resumes at the saved sentence and starts looping it.
+  /// A pack run resumes at the saved sentence; a timed session starts at the
+  /// head of its list.
   Future<void> start() async {
     final command = _generation;
+    _scoringOn = scoring != null;
+    if (_timed) {
+      _markNew();
+      final minutes = length!.inMinutes;
+      _log('start timed ready=${_items.length} minutes=$minutes '
+          'scoring=$_scoringOn');
+      _begin(
+        command,
+        'Starting. $minutes minutes. Sentence 1.'
+        '${_scoringOn ? ' Scoring is on.' : ''}',
+      );
+      return;
+    }
     final saved = await store.loadIndex(pack.id);
-    _index = (saved ?? 0).clamp(0, pack.sentences.length - 1);
+    _index = (saved ?? 0).clamp(0, _items.length - 1);
     await store.saveLastPackId(pack.id);
     final resumed = saved != null && saved > 0;
-    _scoringOn = scoring != null;
     if (scoring != null) _mastery = await scoring!.mastery.load(pack.id);
+    _markNew();
     _log('start pack=${pack.id} index=$_index resumed=$resumed '
         'scoring=$_scoringOn');
     _begin(
       command,
       '${resumed ? 'Resuming' : 'Starting'}. '
-      'Sentence ${_index + 1} of ${pack.sentences.length}.'
+      'Sentence ${_index + 1} of ${_items.length}.'
       '${_scoringOn ? ' Scoring is on.' : ''}',
     );
   }
 
   Future<void> repeat() async {
+    if (_ended) return;
     _log('repeat index=$_index');
     final command = await _halt();
     _loops = 0;
@@ -223,7 +338,9 @@ class SessionEngine {
   }
 
   /// [spoken] words the refusal for a learner who is using their voice.
+  /// Without scoring, moving on after a full play counts as a pass.
   Future<void> next({bool spoken = false}) async {
+    if (_ended) return;
     final confirmed = _skipPending;
     final command = await _halt();
     if (_locked) {
@@ -236,14 +353,16 @@ class SessionEngine {
         }
         return;
       }
-      _skippedNow.add(current.id);
-      await _remember(current, Mastery.skipped);
-      _log('skip index=$_index');
+      await _skipCurrent();
+    } else if (!_scoringOn && _heard.contains(_index)) {
+      _pass();
     }
-    if (_index < pack.sentences.length - 1) {
+    if (!_last) {
       _practised.add(_index);
       await _move(command, _index + 1, 'next');
-    } else if (!_scoringOn || !await _revisit(command)) {
+    } else if (_timed && (_scoringOn || _heard.contains(_index))) {
+      await _finish(command);
+    } else if (_timed || !_scoringOn || !await _revisit(command)) {
       _log('next blocked at last index=$_index');
       _begin(command, 'Last sentence.');
     }
@@ -251,35 +370,52 @@ class SessionEngine {
 
   /// Gives up on the current sentence and moves on, without counting it as
   /// practised. Saying "skip" is deliberate, so unlike [next] on an unpassed
-  /// sentence it needs no second time; with scoring the sentence is recorded as
-  /// skipped and comes back at the end of the pack.
+  /// sentence it needs no second time. A pack run with scoring comes back to
+  /// it at the end; a timed session leaves it for tomorrow.
   Future<void> skip() async {
+    if (_ended) return;
     final command = await _halt();
-    final last = _index == pack.sentences.length - 1;
-    if (last && !_scoringOn) {
+    if (_last && !_timed && !_scoringOn) {
       _log('skip blocked at last index=$_index');
       _begin(command, 'Last sentence.');
       return;
     }
-    _skippedNow.add(current.id);
-    if (_locked) await _remember(current, Mastery.skipped);
-    _log('skip index=$_index');
+    await _skipCurrent();
     const lead = 'Skipped. ';
-    if (!last) {
+    if (!_last) {
       await _move(command, _index + 1, 'next', lead);
+    } else if (_timed) {
+      await _finish(command, lead);
     } else if (!await _revisit(command, lead)) {
       _begin(command, 'Last sentence.');
     }
   }
 
+  Future<void> _skipCurrent() async {
+    _log('skip index=$_index id=${item.key}');
+    _skippedNow.add(item.key);
+    _touched[item.key] = item;
+    unawaited(practice?.skipped(item));
+    if (_locked) await _remember(item, Mastery.skipped);
+  }
+
+  void _pass() {
+    _log('pass index=$_index id=${item.key}');
+    _passedNow.add(item.key);
+    _touched[item.key] = item;
+    unawaited(practice?.passed(item));
+  }
+
   /// Says where the learner is, then carries on with the same sentence.
   Future<void> whereAmI() async {
+    if (_ended) return;
     _log('where index=$_index');
     final command = await _halt();
     _begin(
       command,
-      'Sentence ${_index + 1} of ${pack.sentences.length}, '
-      '${pack.title}.',
+      _timed
+          ? 'Sentence ${_index + 1}, ${pack.title}. ${_leftReport()}'
+          : 'Sentence ${_index + 1} of ${_items.length}, ${pack.title}.',
     );
   }
 
@@ -287,6 +423,7 @@ class SessionEngine {
   /// scoring that is the sentences passed and skipped; without, what was
   /// practised.
   Future<void> howAmIDoing() async {
+    if (_ended) return;
     _log('progress index=$_index');
     final command = await _halt();
     _begin(command, _scoringOn ? _scoreReport() : _practiceReport());
@@ -295,22 +432,42 @@ class SessionEngine {
   String _scoreReport() {
     int count(Mastery m) =>
         pack.sentences.where((s) => _mastery[s.id] == m).length;
-    final score = _scores[current.id];
+    final score = _scores[item.key];
+    final passed =
+        _timed
+            ? _passedNow.contains(item.key)
+            : _mastery[current.id] == Mastery.mastered;
     final here = score != null
         ? 'Your last score on this sentence was $score.'
-        : _mastery[current.id] == Mastery.mastered
+        : passed
             ? 'You have passed this sentence.'
             : 'No score yet for this sentence.';
-    return '${count(Mastery.mastered)} of ${pack.sentences.length} sentences '
+    if (_timed) {
+      return '${_passedNow.length} passed, '
+          '${_skippedNow.difference(_passedNow).length} skipped. $here '
+          '${_leftReport()}';
+    }
+    return '${count(Mastery.mastered)} of ${_items.length} sentences '
         'passed, ${count(Mastery.skipped)} skipped. $here';
   }
 
-  String _practiceReport() =>
-      '${_practised.length} of ${pack.sentences.length} sentences practised. '
-      '$_loops ${_loops == 1 ? 'play' : 'plays'} of this sentence, '
-      '$_totalLoops in this session.';
+  String _practiceReport() {
+    final plays =
+        '$_loops ${_loops == 1 ? 'play' : 'plays'} of this sentence, '
+        '$_totalLoops in this session.';
+    return _timed
+        ? '${_passedNow.length} passed. $plays ${_leftReport()}'
+        : '${_practised.length} of ${_items.length} sentences practised. '
+            '$plays';
+  }
+
+  String _leftReport() {
+    final minutes = minutesLeft(_timeLeft!);
+    return '$minutes ${minutes == 1 ? 'minute' : 'minutes'} left.';
+  }
 
   Future<void> back() async {
+    if (_ended) return;
     final command = await _halt();
     if (_index == 0) {
       _log('back blocked at first index=$_index');
@@ -321,6 +478,7 @@ class SessionEngine {
   }
 
   Future<void> pause() async {
+    if (_ended) return;
     _stopAsked = false;
     _log('pause index=$_index');
     await _halt();
@@ -330,6 +488,7 @@ class SessionEngine {
   /// Pauses and says so, for a spoken command: without a cue the learner
   /// cannot tell that the pause was heard.
   Future<void> pauseWithCue() async {
+    if (_ended) return;
     await pause();
     await speaker.speak('Paused.');
   }
@@ -340,6 +499,7 @@ class SessionEngine {
   /// clip interrupted later halts playback without a pause. A
   /// misheard "stop" then costs a pause, not the whole screen-off session.
   Future<bool> stopOrAsk() async {
+    if (_ended) return false;
     if (_stopAsked && !_playing) return true;
     await pause();
     _stopAsked = true;
@@ -348,7 +508,7 @@ class SessionEngine {
   }
 
   Future<void> resume() async {
-    if (_playing) return;
+    if (_playing || _ended) return;
     _log('resume index=$_index');
     final command = _generation;
     await speaker.stop();
@@ -371,11 +531,41 @@ class SessionEngine {
     String lead = '',
     AttemptResult? result,
   ]) async {
+    // Out of time, no new sentence is started.
+    if (_timed && _timeUp) {
+      await _finish(command, lead);
+      return;
+    }
     _index = to;
     _loops = 0;
-    await store.saveIndex(pack.id, _index);
+    _markNew();
+    if (!_timed) await store.saveIndex(pack.id, _index);
     _log('$why index=$_index');
     _begin(command, '${lead}Sentence ${_index + 1}.', result);
+  }
+
+  void _markNew() {
+    if (practice?.isNew(item) ?? false) _fresh.add(item.key);
+  }
+
+  /// Ends a timed session: says [lead], the last verdict, then publishes
+  /// [SessionState.over] for the caller to say the result.
+  Future<void> _finish(int command, [String lead = '']) async {
+    if (_stopped || command != _generation) {
+      _emit();
+      return;
+    }
+    _log('session over index=$_index timeUp=$_timeUp');
+    _ended = true;
+    _finished = true;
+    _generation++;
+    _time.stop();
+    await _releaseMic();
+    if (lead.isNotEmpty) await speaker.speak(lead.trim());
+    if (_stopped) return;
+    _playing = false;
+    _over = true;
+    _emit();
   }
 
   /// Goes back to the first skipped sentence; false when none is left.
@@ -401,13 +591,18 @@ class SessionEngine {
   }
 
   /// Whether next is held back: scoring is on and the sentence is not passed.
-  bool get _locked => _scoringOn && _mastery[current.id] != Mastery.mastered;
+  /// A timed session asks for the pass again, however often it was passed.
+  bool get _locked =>
+      _scoringOn &&
+      (_timed
+          ? !_passedNow.contains(item.key)
+          : _mastery[current.id] != Mastery.mastered);
 
-  Future<void> _remember(Sentence sentence, Mastery mastery) async {
-    if (_mastery[sentence.id] != Mastery.mastered) {
-      _mastery[sentence.id] = mastery;
-    }
-    await scoring!.mastery.save(pack.id, sentence.id, mastery);
+  Future<void> _remember(PracticeItem item, Mastery mastery) async {
+    final id = item.sentence.id;
+    // The map is one pack's, and only a pack run reads it.
+    if (!_timed && _mastery[id] != Mastery.mastered) _mastery[id] = mastery;
+    await scoring!.mastery.save(item.pack.id, id, mastery);
   }
 
   /// Silences everything and returns this command's number, for [_begin] to
@@ -416,6 +611,8 @@ class SessionEngine {
     final command = ++_generation;
     _playing = false;
     _skipPending = false;
+    _time.stop();
+    _closeRound();
     await player.stop();
     await _releaseMic();
     await speaker.stop();
@@ -443,6 +640,7 @@ class SessionEngine {
     _skipPending = false;
     _stopAsked = false;
     _playing = true;
+    _time.start();
     _finished = false;
     _result = result;
     _phase = result == null ? SessionPhase.listen : SessionPhase.score;
@@ -466,8 +664,10 @@ class SessionEngine {
         if (!live()) return;
       }
       _setPhase(SessionPhase.listen);
-      final sentence = current;
-      final completed = await player.play(pack, sentence);
+      final played = item;
+      final sentence = played.sentence;
+      final from = _time.elapsed;
+      final completed = await player.play(played.pack, sentence);
       if (!live()) return;
       if (!completed) {
         // Replaying after an interruption would sound out of the phone
@@ -475,6 +675,7 @@ class SessionEngine {
         _log('interrupted index=$_index');
         _generation++;
         _playing = false;
+        _time.stop();
         _emit();
         await _releaseMic();
         return;
@@ -482,6 +683,7 @@ class SessionEngine {
       _loops++;
       _totalLoops++;
       _heard.add(_index);
+      _round = (item: played, from: from);
       _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
       final window = Duration(milliseconds: sentence.durationMs) + shadowGap;
@@ -494,8 +696,29 @@ class SessionEngine {
       } else {
         _setPhase(SessionPhase.yourTurn);
         await Future<void>.delayed(window);
+        if (!live()) return;
+        _closeRound();
+      }
+      if (_timeUp) {
+        await _finish(generation);
+        return;
       }
     }
+  }
+
+  void _closeRound([AttemptScore? marks, String? unclearWord]) {
+    final round = _round;
+    if (round == null) return;
+    _round = null;
+    _touched[round.item.key] = round.item;
+    unawaited(
+      practice?.tried(
+        round.item,
+        took: _time.elapsed - round.from,
+        marks: marks,
+        unclearWord: unclearWord,
+      ),
+    );
   }
 
   /// Completes when the learner has been quiet for [trailingSilence] after
@@ -556,7 +779,9 @@ class SessionEngine {
       if (!live()) return true;
       _setPhase(SessionPhase.yourTurn);
       await Future<void>.delayed(window);
-      return !live();
+      if (!live()) return true;
+      _closeRound();
+      return false;
     }
     // A command that arrived while the microphone was still opening found
     // nothing to cancel.
@@ -579,6 +804,7 @@ class SessionEngine {
     } on AttemptNotHeard {
       _log('attempt not heard index=$_index');
       if (live()) {
+        _closeRound();
         _setPhase(SessionPhase.listen);
         await speaker.speak('I did not hear you. Try again.');
       }
@@ -586,6 +812,7 @@ class SessionEngine {
     } on Object catch (e) {
       _log('score failed: ${e.runtimeType}');
       if (live()) {
+        _closeRound();
         _setPhase(SessionPhase.listen);
         await speaker.speak('Could not score that attempt.');
       }
@@ -593,7 +820,8 @@ class SessionEngine {
     }
     if (!live()) return true;
     final overall = score.overall;
-    _scores[sentence.id] = overall;
+    final scored = item;
+    _scores[scored.key] = overall;
     _log('scored index=$_index overall=$overall v=${score.vocabulary} '
         'p=${score.pronunciation} f=${score.fluency}');
     final passed = overall >= s.passScore;
@@ -602,8 +830,10 @@ class SessionEngine {
       score: overall,
       passed: passed,
       unclearWord: passed ? null : score.weakestWord,
+      item: scored,
     );
     _result = result;
+    _closeRound(score, result.unclearWord);
     _setPhase(SessionPhase.score);
     if (!passed) {
       final word = score.weakestWord;
@@ -611,17 +841,21 @@ class SessionEngine {
       await speaker.speak(
         'Score $overall. '
         '${word != null ? 'The word $word was unclear.' : 'Work on ${score.weakest}.'}'
-        ' Try again.',
+        '${_timeUp ? '' : ' Try again.'}',
       );
       return !live();
     }
-    _passedNow.add(sentence.id);
-    await _remember(sentence, Mastery.mastered);
+    _pass();
+    await _remember(scored, Mastery.mastered);
     if (!live()) return true;
     final lead = 'Score $overall. Passed. ';
-    final ahead = _firstUnmasteredAfter(_index);
+    final ahead = _nextOpen(_index);
     if (ahead != null) {
       await _move(generation, ahead, 'passed', lead, result);
+      return true;
+    }
+    if (_timed) {
+      await _finish(generation, lead);
       return true;
     }
     // The end of the pack: go back for the sentences that were skipped.
@@ -638,9 +872,15 @@ class SessionEngine {
     return true;
   }
 
-  int? _firstUnmasteredAfter(int index) {
-    for (var i = index + 1; i < pack.sentences.length; i++) {
-      if (_mastery[pack.sentences[i].id] != Mastery.mastered) return i;
+  /// The next sentence after [index] still to be passed.
+  int? _nextOpen(int index) {
+    for (var i = index + 1; i < _items.length; i++) {
+      final key = _items[i].key;
+      final open =
+          _timed
+              ? !_passedNow.contains(key) && !_skippedNow.contains(key)
+              : _mastery[_items[i].sentence.id] != Mastery.mastered;
+      if (open) return i;
     }
     return null;
   }

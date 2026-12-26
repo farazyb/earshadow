@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:screenless_shadowing/app.dart';
 import 'package:screenless_shadowing/audio/session_control.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
+import 'package:screenless_shadowing/review/schedule.dart';
 import 'package:screenless_shadowing/scoring/scoring_settings.dart';
 import 'package:screenless_shadowing/ui/app_services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +44,9 @@ class FakeSession implements SessionControl {
   final calls = <String>[];
   final started = <Pack>[];
 
+  /// The length of each timed session asked for.
+  final startedToday = <Duration>[];
+
   /// Holds [start] back until completed, as audio setup does.
   Completer<void>? startGate;
   Object? startFails;
@@ -58,6 +63,20 @@ class FakeSession implements SessionControl {
     }
     if (voiceProblem != null) {
       status.value = SessionRunning(pack, voiceProblem: voiceProblem);
+    }
+  }
+
+  @override
+  Future<void> startToday(List<Pack> packs, Duration length) async {
+    startedToday.add(length);
+    status.value = const SessionRunning(null);
+    await startGate?.future;
+    if (startFails != null) {
+      status.value = const NoSession();
+      throw startFails!;
+    }
+    if (voiceProblem != null) {
+      status.value = SessionRunning(null, voiceProblem: voiceProblem);
     }
   }
 
@@ -80,6 +99,7 @@ class FakeSession implements SessionControl {
           practised: 3,
           skipped: 1,
           hardestWord: 'station',
+          backTomorrow: 4,
         ),
         const Duration(minutes: 5),
       );
@@ -174,6 +194,15 @@ class Shell {
     // A loading indicator never settles.
     settle ? await tester.pumpAndSettle() : await tester.pump();
   }
+}
+
+/// The saved schedule of a pack whose first [count] sentences are passed and
+/// due in a week.
+String passedNotDue(int count) {
+  final due = dayOf(DateTime.now()) + 7;
+  return jsonEncode({
+    for (var i = 1; i <= count; i++) 's$i': [3, due, 0, 0, 0],
+  });
 }
 
 /// Lets Get ready count 3, 2, 1 to its end.

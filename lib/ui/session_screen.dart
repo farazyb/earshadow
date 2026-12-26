@@ -54,10 +54,11 @@ class SessionScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final pack = running.pack;
     final state = running.state;
     // A score belongs to the sentence it marked, which after a pass is behind.
     final index = state?.result?.index ?? state?.index;
+    final item = state?.result?.item ?? state?.item;
+    final left = state?.timeLeft;
     final paused = state?.phase == SessionPhase.paused;
     final (background, foreground) = switch (state?.phase) {
       SessionPhase.yourTurn => (colors.primary, colors.onPrimary),
@@ -101,13 +102,37 @@ class SessionScreen extends StatelessWidget {
                 Expanded(
                   child: ListView(
                     children: [
-                      Text(
-                        index == null
-                            ? pack.title
-                            : 'Sentence ${index + 1} of '
-                                '${pack.sentences.length}, ${pack.title}',
-                        style: theme.textTheme.bodyMedium,
-                      ),
+                      if (left == null)
+                        Text(
+                          index == null || item == null
+                              ? running.pack?.title ?? 'Today'
+                              : 'Sentence ${index + 1} of '
+                                  '${item.pack.sentences.length}, '
+                                  '${item.pack.title}',
+                          style: theme.textTheme.bodyMedium,
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                // After a pass the score is still shown, and
+                                // the new-or-not word is the next sentence's.
+                                'Sentence ${index! + 1}'
+                                '${index != state!.index
+                                    ? ''
+                                    : state.isNew
+                                    ? ', new'
+                                    : ', back again'}',
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                            Text(
+                              '${minutesLeft(left)} min left',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
                       const SizedBox(height: 12),
                       Container(
                         constraints: const BoxConstraints(minHeight: 160),
@@ -139,10 +164,10 @@ class SessionScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (index != null) ...[
+                      if (item != null) ...[
                         const SizedBox(height: 24),
                         Text(
-                          pack.sentences[index].text,
+                          item.sentence.text,
                           style: theme.textTheme.headlineSmall,
                         ),
                       ],

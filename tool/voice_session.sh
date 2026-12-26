@@ -147,6 +147,11 @@ adb install -r "$APK" >/dev/null
 adb shell pm clear "$PKG" >/dev/null
 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+# The shortcut starts Today's session with the saved length; 20 minutes keeps it
+# from ending under the run.
+adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cat > shared_prefs/FlutterSharedPreferences.xml'" <<'XML'
+<map><long name="flutter.today.minutes" value="20" /></map>
+XML
 if [ "$SCORING" = 1 ]; then
   : > "$OUT/openrouter-requests.log"
   python "$HERE/fake_openrouter.py" 8799 "$OUT/openrouter-requests.log" &
@@ -162,10 +167,10 @@ pass "the system lists the start_session shortcut"
 
 shortcut
 for _ in $(seq 1 90); do
-  [ "$(count 'start pack=')" -ge 1 ] && [ "$(count 'voice listening')" -ge 1 ] && break
+  [ "$(count 'start timed')" -ge 1 ] && [ "$(count 'voice listening')" -ge 1 ] && break
   sleep 2
 done
-[ "$(count 'start pack=')" -ge 1 ] || fail "the shortcut did not start a session"
+[ "$(count 'start timed .*minutes=20')" -ge 1 ] || fail "the shortcut did not start a 20 minute session"
 [ "$(count 'voice listening')" -ge 1 ] || fail "voice listening never began"
 pass "cold start through the shortcut began a session and the microphone listener without any tap"
 adb exec-out screencap -p > "$OUT/session-running.png"
@@ -198,11 +203,11 @@ take_say "coach_next__${B}_r0.wav" coach_next 'skip index=0'
 pass "a spoken next on an unpassed sentence was refused once, and said again it skipped"
 take_scored 1
 take_say "coach_how_am_i_doing__${A}_r0.wav" coach_how_am_i_doing \
-  '0 of 9 sentences passed, 1 skipped\. Your last score on this sentence was 40\.'
+  '0 passed, 1 skipped\. Your last score on this sentence was 40\.'
 take_say "coach_skip__${B}_r0.wav" coach_skip 'skip index=1'
 # A first try the spotter misses is scored as that sentence's attempt.
 take_say "coach_how_am_i_doing__${B}_r0.wav" coach_how_am_i_doing \
-  '0 of 9 sentences passed, 2 skipped\. (No score yet|Your last score on this sentence was 40)'
+  '0 passed, 2 skipped\. (No score yet|Your last score on this sentence was 40)'
 adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml > "$OUT/preferences.xml"
 grep 'mastery.skipped' "$OUT/preferences.xml" | grep 's001' | grep -q 's002' \
   || fail "the two skipped sentences are not stored as skipped"
@@ -263,14 +268,14 @@ adb shell dumpsys battery reset >/dev/null
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
 RESUMES="$(count 'resume index=')"
-STARTS="$(count 'start pack=')"
+STARTS="$(count 'start timed')"
 shortcut
 for _ in $(seq 1 30); do
   [ "$(count 'resume index=')" -gt "$RESUMES" ] && break
   sleep 1
 done
 [ "$(count 'resume index=')" -gt "$RESUMES" ] || fail "the shortcut did not resume the paused session"
-[ "$(count 'start pack=')" = "$STARTS" ] || fail "the shortcut started a second session instead of resuming"
+[ "$(count 'start timed')" = "$STARTS" ] || fail "the shortcut started a second session instead of resuming"
 pass "the shortcut resumed the paused session instead of starting another"
 adb exec-out screencap -p > "$OUT/after-shortcut-resume.png"
 

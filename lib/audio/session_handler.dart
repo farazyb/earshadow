@@ -127,7 +127,7 @@ class SessionHandler extends BaseAudioHandler {
   void _publish(SessionState s) {
     if (_published == (s.index, s.playing)) return;
     _published = (s.index, s.playing);
-    final sentence = engine.pack.sentences[s.index];
+    final sentence = engine.current;
     mediaItem.add(
       MediaItem(
         id: '${engine.pack.id}/${sentence.id}',

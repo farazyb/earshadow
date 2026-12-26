@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../audio/adapters.dart';
 import '../audio/session_control.dart';
 import '../engine/ports.dart';
 import '../pack/pack.dart';
+import '../review/review_book.dart';
+import '../review/schedule.dart';
 import '../scoring/scoring_settings.dart';
 import '../service/service_settings.dart';
 import 'app_services.dart';
@@ -30,22 +33,23 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   static const _welcomeDone = 'welcome.done';
+  static const _minutesKey = 'today.minutes';
 
-  late final _progress = PrefsProgressStore(widget.services.prefs);
   late final _masteryStore = PrefsMasteryStore(widget.services.prefs);
   late final _server = ServiceSettings(widget.services.prefs);
+  late final _book = ReviewBook(widget.services.prefs, mastery: _masteryStore);
 
   int _tab = 0;
   List<Pack>? _packs;
-  String? _lastPackId;
   Map<String, Map<String, Mastery>> _mastery = const {};
   ScoringSettings? _scoring;
   String? _error;
 
-  /// The pack being counted down to.
-  Pack? _ready;
+  /// What is being counted down to: a pack, or with a null pack today's
+  /// session.
+  ({Pack? pack})? _ready;
   bool _welcome = false;
   bool _shortcutWaiting = false;
   late SessionStatus _status = widget.services.session.status.value;
@@ -59,6 +63,7 @@ class _AppShellState extends State<AppShell> {
         services.prefs.getString('lastPackId') == null;
     services.session.status.addListener(_onStatus);
     services.packsChanged.addListener(_load);
+    WidgetsBinding.instance.addObserver(this);
     services.listenForShortcut?.call(_onShortcut);
     _load();
     _loadScoring();
@@ -68,20 +73,26 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     widget.services.session.status.removeListener(_onStatus);
     widget.services.packsChanged.removeListener(_load);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The day may have changed while the app was away.
+    if (state == AppLifecycleState.resumed && mounted) setState(() {});
   }
 
   Future<void> _load() async {
     try {
       final packs = await widget.services.loadPacks();
-      final last = await _progress.loadLastPackId();
+      await _book.load(packs);
       final mastery = <String, Map<String, Mastery>>{
         for (final pack in packs) pack.id: await _masteryStore.load(pack.id),
       };
       if (!mounted) return;
       setState(() {
         _packs = packs;
-        _lastPackId = last;
         _mastery = mastery;
       });
       if (_shortcutWaiting) {
@@ -112,13 +123,20 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  Pack? get _lastPack {
+  /// Worked out on each read, since it changes with the day.
+  ReadySentences? get _readyToday {
     final packs = _packs;
-    if (packs == null || packs.isEmpty) return null;
-    return packs.firstWhere(
-      (p) => p.id == _lastPackId,
-      orElse: () => packs.first,
-    );
+    return packs == null ? null : _book.ready(packs);
+  }
+
+  int get _minutes {
+    final saved = widget.services.prefs.getInt(_minutesKey);
+    return sessionMinutes.contains(saved) ? saved! : defaultSessionMinutes;
+  }
+
+  Future<void> _setMinutes(int minutes) async {
+    await widget.services.prefs.setInt(_minutesKey, minutes);
+    if (mounted) setState(() {});
   }
 
   int _passed(Pack pack) {
@@ -131,21 +149,27 @@ class _AppShellState extends State<AppShell> {
   void _popToRoot() =>
       Navigator.of(context).popUntil((route) => route.isFirst);
 
-  /// Every start, the shortcut's included, goes through Get ready.
-  void _getReady(Pack pack) {
+  /// Every start, the shortcut's included, goes through Get ready. Without a
+  /// [pack] it is today's session.
+  void _getReady([Pack? pack]) {
     _popToRoot();
     unawaited(widget.services.stopPreview());
     widget.services.session.dismiss();
     setState(() {
-      _ready = pack;
+      _ready = (pack: pack);
       _error = null;
     });
   }
 
-  Future<void> _begin(Pack pack) async {
+  Future<void> _begin(Pack? pack) async {
     setState(() => _ready = null);
     try {
-      await widget.services.session.start(pack);
+      pack == null
+          ? await widget.services.session.startToday(
+              _packs ?? const [],
+              Duration(minutes: _minutes),
+            )
+          : await widget.services.session.start(pack);
     } on Object catch (e) {
       if (mounted) {
         setState(() {
@@ -168,8 +192,16 @@ class _AppShellState extends State<AppShell> {
       unawaited(widget.services.session.resume());
       return;
     }
-    final pack = _lastPack;
-    if (_ready == null && pack != null) _getReady(pack);
+    if (_ready != null) return;
+    if (_readyToday!.count > 0) {
+      _getReady();
+      return;
+    }
+    // The shortcut is used without looking, so say why nothing starts.
+    _popToRoot();
+    widget.services.session.dismiss();
+    setState(() => _tab = 0);
+    unawaited(widget.services.speaker.speak(nothingDue));
   }
 
   Future<void> _finishWelcome() async {
@@ -184,6 +216,8 @@ class _AppShellState extends State<AppShell> {
             builder: (_) => PackScreen(
               pack: pack,
               loadMastery: () => _masteryStore.load(pack.id),
+              review: (s) => _book.entry(PracticeItem(pack, s)),
+              today: dayOf(clock.now()),
               preview: widget.services.preview,
               stopPreview: widget.services.stopPreview,
               onPractise: () => _getReady(pack),
@@ -208,7 +242,7 @@ class _AppShellState extends State<AppShell> {
       return ReadyScreen(
         speaker: services.speaker,
         earbudsConnected: services.earbudsConnected,
-        onBegin: () => _begin(ready),
+        onBegin: () => _begin(ready.pack),
         onCancel: () => setState(() => _ready = null),
       );
     }
@@ -219,7 +253,10 @@ class _AppShellState extends State<AppShell> {
           setState(() => _tab = 0);
           services.session.dismiss();
         },
-        onCarryOn: () => _getReady(status.pack),
+        onCarryOn:
+            status.pack == null && (_readyToday?.count ?? 0) == 0
+                ? null
+                : () => _getReady(status.pack),
       );
     }
     if (_welcome) {
@@ -263,7 +300,7 @@ class _AppShellState extends State<AppShell> {
 
   Widget _destination() {
     final scored = _scoring?.enabled ?? true;
-    final last = _lastPack;
+    final ready = _readyToday;
     switch (_tab) {
       case 1:
         return PacksScreen(
@@ -277,8 +314,7 @@ class _AppShellState extends State<AppShell> {
         return ProgressScreen(
           packs: _packs ?? const [],
           passed: _passed,
-          scored: scored,
-          onStart: last == null ? null : () => _getReady(last),
+          onStart: (ready?.count ?? 0) == 0 ? null : _getReady,
         );
       case 3:
         return SettingsScreen(
@@ -292,14 +328,13 @@ class _AppShellState extends State<AppShell> {
         );
       default:
         return TodayScreen(
-          pack: last,
-          passed: last == null ? 0 : _passed(last),
-          loading: _packs == null && _error == null,
+          ready: ready,
+          minutes: _minutes,
+          onMinutes: _setMinutes,
           scored: scored,
           hasKey: _scoring?.hasKey ?? true,
           error: _error,
-          onStart: () => _getReady(last!),
-          onChangePack: () => setState(() => _tab = 1),
+          onStart: _getReady,
           onChangeMode: () => setState(() => _tab = 3),
         );
     }
