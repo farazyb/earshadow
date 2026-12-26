@@ -199,6 +199,13 @@ class SessionScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                      if (state?.scoringOff != null) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          state!.scoringOff!,
+                          style: TextStyle(color: colors.error),
+                        ),
+                      ],
                       if (running.voiceProblem != null) ...[
                         const SizedBox(height: 16),
                         Text(

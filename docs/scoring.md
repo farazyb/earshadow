@@ -21,7 +21,7 @@ A sentence passes at the pass mark, 70 by default and settable from 40 to 95. Th
 - Next on a sentence not passed refuses once ("Not mastered yet. Press next again to skip."). A second next straight after, with no other command between, skips it and stores it as skipped. A later pass turns skipped into mastered. In a pack run, a skip on the last sentence goes back to the first skipped sentence, as a pass does, and so does next on a passed last sentence while any are still skipped; in Today's session a skipped sentence waits for tomorrow.
 - Back and repeat are never gated. Next on a mastered sentence moves on at once.
 - A said "Coach, next" is gated like a press, and "Coach, skip" skips at once and stores the sentence as skipped (`docs/voice-commands.md`).
-- A scoring failure (no network, refused key) is spoken and the loop carries on; the learner can still skip.
+- An attempt that gets no score is spoken with its cause and what to do, and the loop carries on (When there is no score, below).
 
 Mastery lives in the app's preferences per pack (`mastery.mastered.<pack>` and `mastery.skipped.<pack>`).
 
@@ -33,13 +33,28 @@ The try is kept in the app's memory for the turn that made it and dropped once i
 
 The microphone is released as soon as the turn ends, so that Bluetooth earbuds leave call mode and the try, the verdict and the original play at their normal quality. A command or an earbud press during the try stops it at once, and unplugging the earbuds pauses the session. A try that cannot be played is skipped and the sentence carries on. What voice control hears meanwhile is in `docs/voice-commands.md`, With scoring on.
 
+## When there is no score
+
+A refusal that every later attempt would meet turns scoring off for the rest of the session: the sentence loops as on Just repeat, next moves freely, and no further recording is sent. The line is spoken before the next play, again if a command cuts it off, and stays on the Session screen. Sentences passed before it stay passed. The next session tries scoring again.
+
+| What OpenRouter answers | The learner hears that | Scoring |
+| - | - | - |
+| 401, or 403 for the key's permissions | the key was refused; check it at openrouter.ai and enter it in Settings | off |
+| 402, or 403 for a spent budget or key limit | credit or the spending limit ran out; add to it, then start again | off |
+| 404, or 400 "not a valid model" | the scoring model would not run; the app may need an update | off |
+| nothing: no network, a broken or timed-out connection | there is no connection; check the internet | stays on |
+| 408, 429, 5xx, or 402 for requests still in flight | OpenRouter is busy; try again | stays on |
+| anything else, including one blocked recording or an unreadable reply | the attempt could not be scored; try again | stays on |
+
+The session log records which of these it was and the HTTP status, never the key.
+
 ## Setup
 
 In Settings, keep How you practise on Scored, enter the OpenRouter key and set the pass mark if 70 does not suit. Scoring starts with the next session; without a key, or on Just repeat, the sentence loops. Hear yourself is the third choice there and needs no key.
 
 A debug build can take the key without anyone typing it: `OPENROUTER_API_KEY=... tool/import_key.sh` (with the phone on USB) leaves it in the app's private folder, and the app moves it into secure storage and deletes the file when the app opens or a session starts. Release builds never look for the file. "Record with the phone microphone", in Settings, records with the phone's own microphone and keeps the earbuds out of call mode; the default uses whichever microphone Android picks, which is the earbuds' when they are connected.
 
-Without signal an attempt is spoken as not scored and the sentence stays locked; the learner can skip it. Word matching on the phone is not built.
+Without signal the sentence stays locked; the learner can skip it. Word matching on the phone is not built.
 
 ## The turn
 
@@ -60,5 +75,7 @@ The session's foreground service declares the microphone type next to media play
 ## Checks
 
 `tool/screen_off_session.sh` with `SCORING=1` runs the screen-off session against `tool/fake_openrouter.py`, a stand-in for OpenRouter, from an APK built with `--dart-define=OPENROUTER_KEY=standin-key --dart-define=OPENROUTER_URL=http://10.0.2.2:8799/api/v1`. An emulator's microphone is silent unless sound is fed into it, so this run checks recording with the screen off but normally sends nothing to the stand-in; `test/openrouter_scorer_test.dart` covers the request.
+
+To hear a refusal, run the stand-in by hand with a status, as in `python tool/fake_openrouter.py 8799 requests.log 40 402`, and feed speech into an attempt with `tool/inject_speech.py`.
 
 `SCORING=1 tool/voice_session.sh` says voice commands while an attempt is being recorded, against the same stand-in (`docs/voice-commands.md`).
