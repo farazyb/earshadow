@@ -304,7 +304,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Widget _destination() {
-    final scored = _scoring?.enabled ?? true;
+    final mode = _scoring?.mode ?? PracticeMode.scored;
     final ready = _readyToday;
     switch (_tab) {
       case 1:
@@ -338,7 +338,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ready: ready,
           minutes: _minutes,
           onMinutes: _setMinutes,
-          scored: scored,
+          mode: mode,
           hasKey: _scoring?.hasKey ?? true,
           error: _error,
           onStart: _getReady,

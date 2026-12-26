@@ -38,13 +38,13 @@ class SettingsScreen extends StatelessWidget {
           if (scoring != null) ...[
             const SectionHeading('How you practise'),
             PracticeModePicker(
-              scored: scoring.enabled,
-              onChanged: (scored) async {
-                await scoring.setEnabled(scored);
+              mode: scoring.mode,
+              onChanged: (mode) async {
+                await scoring.setMode(mode);
                 onChanged();
               },
             ),
-            if (scoring.enabled) ...[
+            if (scoring.mode == PracticeMode.scored) ...[
               ListTile(
                 title: const Text('OpenRouter key'),
                 subtitle: Text(scoring.hasKey ? 'Saved' : 'Not set'),
@@ -158,16 +158,23 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-/// Scored or Just repeat, with a line saying what the chosen one does.
+/// The name of each way to practise, as the screens show it.
+String practiceModeName(PracticeMode mode) => switch (mode) {
+  PracticeMode.scored => 'Scored',
+  PracticeMode.hearYourself => 'Hear yourself',
+  PracticeMode.justRepeat => 'Just repeat',
+};
+
+/// The three ways to practise, with a line saying what the chosen one does.
 class PracticeModePicker extends StatelessWidget {
   const PracticeModePicker({
     super.key,
-    required this.scored,
+    required this.mode,
     required this.onChanged,
   });
 
-  final bool scored;
-  final void Function(bool scored) onChanged;
+  final PracticeMode mode;
+  final void Function(PracticeMode mode) onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -176,22 +183,34 @@ class PracticeModePicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: true, label: Text('Scored')),
-              ButtonSegment(value: false, label: Text('Just repeat')),
+          SegmentedButton<PracticeMode>(
+            // A third of a narrow screen has no room for a tick, and the
+            // usual side padding would break "Hear yourself" in two.
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+            ),
+            segments: [
+              for (final m in PracticeMode.values)
+                ButtonSegment(
+                  value: m,
+                  label: Text(practiceModeName(m), textAlign: TextAlign.center),
+                ),
             ],
-            selected: {scored},
+            selected: {mode},
             onSelectionChanged: (s) => onChanged(s.single),
           ),
           const SizedBox(height: 8),
-          Text(
-            scored
-                ? 'You are recorded and marked, and pass a sentence to move on. '
-                    'Needs an OpenRouter key.'
-                : 'The sentence loops with time for you to speak. No key, no '
-                    'marks.',
-          ),
+          Text(switch (mode) {
+            PracticeMode.scored =>
+              'You are recorded and marked, and pass a sentence to move on. '
+                  'Needs an OpenRouter key.',
+            PracticeMode.hearYourself =>
+              'Your try is played back to you. No key, no marks.',
+            PracticeMode.justRepeat =>
+              'The sentence loops with time for you to speak. No key, no '
+                  'marks.',
+          }),
         ],
       ),
     );

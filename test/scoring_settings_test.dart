@@ -106,7 +106,7 @@ void main() {
     );
   });
 
-  test('scoring is active only with a saved key and the switch on', () async {
+  test('scoring is active only with a saved key and Scored chosen', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final keys = MemoryKeys();
@@ -116,7 +116,7 @@ void main() {
     expect(settings.phoneMic, isFalse);
 
     await settings.setKey(' sk-or-v1-abc ');
-    await settings.setEnabled(true);
+    await settings.setMode(PracticeMode.scored);
     await settings.setPassScore(80);
     await settings.setPhoneMic(true);
     settings = await ScoringSettings.load(prefs, keys);
@@ -125,7 +125,7 @@ void main() {
     expect(settings.passScore, 80);
     expect(settings.phoneMic, isTrue);
 
-    await settings.setEnabled(false);
+    await settings.setMode(PracticeMode.justRepeat);
     expect(settings.active, isFalse);
   });
 

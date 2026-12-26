@@ -5,8 +5,8 @@ import 'package:clock/clock.dart';
 import '../pack/pack.dart';
 import 'ports.dart';
 
-/// What the session is doing, for the screen. [youSaid] belongs to a step the
-/// engine does not run yet.
+/// What the session is doing, for the screen. [youSaid] is the learner's own
+/// try being played back.
 enum SessionPhase { meaning, listen, yourTurn, checking, score, youSaid, paused }
 
 /// The marks of the attempt just scored.
@@ -160,7 +160,9 @@ const spokenSkipPrompt = 'Not mastered yet. To skip, say next again after Coach.
 
 /// Plays one sentence on a loop until a command moves on or, with scoring, an
 /// attempt passes it. Repeat restarts the sentence, next and back move one
-/// sentence, each announced by a spoken cue.
+/// sentence, each announced by a spoken cue. A missed attempt, or with
+/// [SessionEngine.hearYourself] every turn, is played back before the sentence
+/// plays again.
 ///
 /// It runs either one pack in order, resuming where it was left, or a timed
 /// session over a list of sentences, in which each must be passed again and a
@@ -172,6 +174,8 @@ class SessionEngine {
     required this.speaker,
     required this.store,
     this.scoring,
+    this.hearYourself,
+    this.ears,
     this.practice,
     this.tones,
     this.meanings,
@@ -190,6 +194,8 @@ class SessionEngine {
     required this.speaker,
     required this.store,
     this.scoring,
+    this.hearYourself,
+    this.ears,
     this.practice,
     this.tones,
     this.meanings,
@@ -212,6 +218,13 @@ class SessionEngine {
   /// scored and a sentence must be passed, or skipped by a confirmed second
   /// press of next, before the session moves on.
   final Scoring? scoring;
+
+  /// Set for the practice that needs no key: each turn is recorded and played
+  /// back, and nothing marks it. Never set with [scoring].
+  final AttemptRecorder? hearYourself;
+
+  /// Null where nothing listens for commands.
+  final TryEars? ears;
 
   /// Null where nothing is kept about what was practised.
   final PracticeLog? practice;
@@ -287,6 +300,9 @@ class SessionEngine {
   /// False once the microphone proved unusable, so the session carries on as
   /// a plain loop instead of gating on scores it can never get.
   bool _scoringOn = false;
+
+  /// [_scoringOn], for [hearYourself].
+  bool _hearingOn = false;
 
   /// Set by a refused next; the following next, with nothing in between,
   /// skips the sentence.
@@ -373,6 +389,7 @@ class SessionEngine {
   Future<void> start() async {
     final command = _generation;
     _scoringOn = scoring != null;
+    _hearingOn = hearYourself != null;
     if (_timed) {
       _markNew();
       final minutes = length!.inMinutes;
@@ -697,7 +714,7 @@ class SessionEngine {
   /// finished take. Due whenever the session stops playing.
   Future<void> _releaseMic() async {
     try {
-      await scoring?.recorder.cancel();
+      await (scoring?.recorder ?? hearYourself)?.cancel();
     } on Object catch (e) {
       _log('microphone release failed: ${e.runtimeType}');
     }
@@ -760,8 +777,14 @@ class SessionEngine {
       _round = (item: played, from: from);
       _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
-      if (_scoringOn) {
-        if (await _attempt(generation, sentence)) return;
+      final recorder =
+          _scoringOn
+              ? scoring!.recorder
+              : _hearingOn
+              ? hearYourself
+              : null;
+      if (recorder != null) {
+        if (await _attempt(generation, recorder, sentence)) return;
       } else {
         _setPhase(SessionPhase.yourTurn);
         await Future<void>.delayed(
@@ -792,6 +815,11 @@ class SessionEngine {
       played.sentence,
       speed: speed,
     );
+    return _playedThrough(generation, completed);
+  }
+
+  /// Whether this run goes on after a playback.
+  Future<bool> _playedThrough(int generation, bool completed) async {
     if (generation != _generation) return false;
     if (completed) return true;
     // Replaying after an interruption would sound out of the phone speaker;
@@ -803,6 +831,36 @@ class SessionEngine {
     _emit();
     await _releaseMic();
     return false;
+  }
+
+  /// Plays the learner's try back; false when this run is over.
+  Future<bool> _playTry(int generation, List<int> wav) async {
+    bool live() => generation == _generation;
+    _setPhase(SessionPhase.youSaid);
+    _log('your try index=$_index');
+    final bool completed;
+    try {
+      await ears?.cover();
+      if (!live()) return false;
+      completed = await player.playRecording(wav);
+    } on Object catch (e) {
+      // The try is only for comparison: the session goes on without it.
+      _log('try not played: ${e.runtimeType}');
+      return live();
+    } finally {
+      ears?.uncover();
+    }
+    return _playedThrough(generation, completed);
+  }
+
+  /// The try, then the original to compare it with. The next loop plays that
+  /// original; a session out of time has no next loop, so it is played here.
+  /// False when this run is over.
+  Future<bool> _compare(int generation, List<int> wav) async {
+    final played = item;
+    if (!await _playTry(generation, wav)) return false;
+    if (!_timeUp) return true;
+    return _playClip(generation, played);
   }
 
   bool get _needsIntroduction =>
@@ -928,23 +986,34 @@ class SessionEngine {
     return done.future;
   }
 
-  /// Records the learner, scores it and speaks the result. The recording ends
-  /// as [_listen] says; one with no speech in it is not scored. Returns true
-  /// when this loop is over: the sentence was passed and the session moved on,
-  /// or the loop was superseded.
-  Future<bool> _attempt(int generation, Sentence sentence) async {
+  /// Records the learner's turn; then, with scoring, marks it and speaks the
+  /// result, and without plays it back. The recording ends as [_listen] says;
+  /// one with no speech in it is neither marked nor played. Returns true when
+  /// this loop is over: the sentence was passed and the session moved on, or
+  /// the loop was superseded.
+  ///
+  /// The take lives only in this call: it is gone once played or marked.
+  Future<bool> _attempt(
+    int generation,
+    AttemptRecorder recorder,
+    Sentence sentence,
+  ) async {
     bool live() => generation == _generation;
-    final s = scoring!;
+    final s = _scoringOn ? scoring : null;
     final clip = Duration(milliseconds: sentence.durationMs);
     try {
-      await s.recorder.start();
+      await recorder.start();
     } on Object catch (e) {
       _log('recorder unavailable: ${e.runtimeType}');
       if (!live()) return true;
       _scoringOn = false;
+      _hearingOn = false;
       await _releaseMic();
       if (!live()) return true;
-      await speaker.speak('The microphone is not available. Scoring is off.');
+      await speaker.speak(
+        'The microphone is not available. '
+        '${s != null ? 'Scoring is off.' : 'Your try cannot be played back.'}',
+      );
       if (!live()) return true;
       _setPhase(SessionPhase.yourTurn);
       await Future<void>.delayed(repeatGap(clip));
@@ -955,7 +1024,7 @@ class SessionEngine {
     // A command that arrived while the microphone was still opening found
     // nothing to cancel.
     if (!live()) {
-      await s.recorder.cancel();
+      await recorder.cancel();
       return true;
     }
     _log('attempt recording index=$_index');
@@ -964,7 +1033,7 @@ class SessionEngine {
     // It can reach the microphone itself, so it must not count as speech.
     final tone = _sound(CueTone.yourTurn);
     final spoke = await _listen(
-      s.recorder.voice,
+      recorder.voice,
       clip * 3 > _leastTimeToFinish ? clip * 3 : _leastTimeToFinish,
       Future.wait([
         Future<void>.delayed(_micSettles),
@@ -972,14 +1041,20 @@ class SessionEngine {
       ]),
     );
     if (!live()) return true;
-    _setPhase(SessionPhase.checking);
-    AttemptScore score;
+    if (s != null) _setPhase(SessionPhase.checking);
+    final List<int> wav;
+    AttemptScore? marks;
     try {
-      final wav = await s.recorder.stop();
+      final take = await recorder.stop();
       if (!live()) return true;
-      _log('attempt recorded index=$_index bytes=${wav?.length ?? 0}');
-      if (!spoke || wav == null) throw const AttemptNotHeard();
-      score = await s.scorer.score(sentence, wav);
+      // A finished take leaves the earbuds' call link up, over which the
+      // verdict, the try and the next clip would sound like a phone call.
+      await _releaseMic();
+      if (!live()) return true;
+      _log('attempt recorded index=$_index bytes=${take?.length ?? 0}');
+      if (!spoke || take == null) throw const AttemptNotHeard();
+      wav = take;
+      marks = await s?.scorer.score(sentence, wav);
     } on AttemptNotHeard {
       _log('attempt not heard index=$_index');
       if (live()) {
@@ -989,15 +1064,28 @@ class SessionEngine {
       }
       return !live();
     } on Object catch (e) {
-      _log('score failed: ${e.runtimeType}');
+      _log('${s != null ? 'score' : 'take'} failed: ${e.runtimeType}');
       if (live()) {
         _closeRound();
         _setPhase(SessionPhase.listen);
-        await speaker.speak('Could not score that attempt.');
+        await _releaseMic();
+      }
+      if (live()) {
+        await speaker.speak(
+          s != null
+              ? 'Could not score that attempt.'
+              : 'Could not play back that try.',
+        );
       }
       return !live();
     }
     if (!live()) return true;
+    final score = marks;
+    if (s == null || score == null) {
+      if (!await _compare(generation, wav)) return true;
+      _closeRound();
+      return false;
+    }
     final overall = score.overall;
     final scored = item;
     _scores[scored.key] = overall;
@@ -1022,9 +1110,10 @@ class SessionEngine {
       await speaker.speak(
         'Score $overall. '
         '${word != null ? 'The word $word was unclear.' : 'Work on ${score.weakest}.'}'
-        '${_timeUp ? '' : ' Try again.'}',
+        ' You said:',
       );
-      return !live();
+      if (!live()) return true;
+      return !await _compare(generation, wav);
     }
     _misses = 0;
     _pass();

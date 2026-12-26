@@ -104,12 +104,15 @@ void main() {
       r.engine.start();
       async.elapse(_firstVerdict);
 
-      expect(r.speaker.spoken.last, 'Score 62. Work on pronunciation. Try again.');
+      expect(
+        r.speaker.spoken.last,
+        'Score 62. Work on pronunciation. You said:',
+      );
       expect(r.engine.index, 0);
       expect(r.mastery.saved, isEmpty);
 
       async.elapse(const Duration(seconds: 6));
-      expect(r.player.plays, ['s1', 's1']);
+      expect(r.player.plays, ['s1', FakePlayer.tryPlay, 's1']);
     });
   });
 
@@ -304,7 +307,7 @@ void main() {
 
       expect(
         r.speaker.spoken.last,
-        'Score 62. The word through was unclear. Try again.',
+        'Score 62. The word through was unclear. You said:',
       );
     });
   });
@@ -626,9 +629,9 @@ void main() {
     fakeAsync((async) {
       final r = _Rig([weakAttempt]);
       r.engine.start();
-      // The miss is spoken from 8.8 s and the clip plays again from 10.8 s.
-      async.elapse(const Duration(seconds: 11));
-      expect(r.recorder.linkUp, isTrue);
+      // The miss is spoken from 8.8 s, the try plays from 10.8 s and the clip
+      // again from 12.8 s.
+      async.elapse(const Duration(seconds: 14));
 
       r.player.interrupt();
       async.elapse(const Duration(seconds: 1));

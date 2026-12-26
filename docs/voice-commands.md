@@ -49,6 +49,8 @@ words such as "next" do not trigger anything while the learner shadows.
 
 ## With scoring on
 
+Hear yourself records its turns the same way, so what follows about a command said during a take holds there too.
+
 Commands work while an attempt is being recorded: the listener and the attempt
 recorder each open the microphone. A command heard during a take throws the
 take away unsent. The command words can still reach the scoring service: when
@@ -65,6 +67,8 @@ being said it is sent and only its score is dropped.
 - "Coach, how am I doing" says how many sentences are passed and skipped, and
   the last score of this sentence in this session. Without scoring it says how
   many sentences were practised and how often this one played.
+
+While the learner's try is played back (`docs/scoring.md`, Hearing your try), what happens depends on where the sound goes. With earbuds or headphones connected the microphone cannot hear the try, so listening goes on and a said command stops it. Through the loudspeaker, or when the phone cannot say where sound goes, nothing heard counts as a command until the try has ended, and listening then starts afresh, so words in the recording are not joined to what is said next. Earbud presses and the lock-screen buttons work either way. Android reports a Bluetooth speaker the same way as Bluetooth earbuds, so through one a command word spoken in the try could be heard as a command.
 
 ## Keywords
 

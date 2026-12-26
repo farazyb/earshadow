@@ -148,6 +148,8 @@ class SessionLauncher implements SessionControl {
               passScore: settings.passScore,
             )
           : null;
+      final hearYourself =
+          settings.mode == PracticeMode.hearYourself ? recorder : null;
       void log(String m) => debugPrint('[session] $m');
       final book = ReviewBook(
         prefs,
@@ -171,6 +173,8 @@ class SessionLauncher implements SessionControl {
           tones: _tones,
           store: store,
           scoring: scoring,
+          hearYourself: hearYourself,
+          ears: handler,
           practice: book,
           meanings: meanings,
           slowFirst: meaningSettings.slowFirst,
@@ -192,6 +196,8 @@ class SessionLauncher implements SessionControl {
           tones: _tones,
           store: store,
           scoring: scoring,
+          hearYourself: hearYourself,
+          ears: handler,
           practice: book,
           meanings: meanings,
           slowFirst: meaningSettings.slowFirst,

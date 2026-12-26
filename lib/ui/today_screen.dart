@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../review/schedule.dart';
+import '../scoring/scoring_settings.dart';
 import 'common.dart';
+import 'settings_screen.dart';
 
 /// The session lengths on offer, in minutes.
 const sessionMinutes = [5, 10, 20];
@@ -14,7 +16,7 @@ class TodayScreen extends StatelessWidget {
     required this.ready,
     required this.minutes,
     required this.onMinutes,
-    required this.scored,
+    required this.mode,
     required this.hasKey,
     required this.error,
     required this.onStart,
@@ -25,7 +27,7 @@ class TodayScreen extends StatelessWidget {
   final ReadySentences? ready;
   final int minutes;
   final void Function(int) onMinutes;
-  final bool scored;
+  final PracticeMode mode;
   final bool hasKey;
   final String? error;
   final VoidCallback onStart;
@@ -86,16 +88,20 @@ class TodayScreen extends StatelessWidget {
                   ),
                   const SectionHeading('How you practise'),
                   ListTile(
-                    title: Text(scored ? 'Scored' : 'Just repeat'),
-                    subtitle: Text(
-                      !scored
-                          ? 'The sentence loops with time for you to speak. '
-                                'Next counts it as passed.'
-                          : hasKey
-                          ? 'You are recorded and marked.'
-                          : 'Needs an OpenRouter key. Until then the '
-                                'sentence just repeats.',
-                    ),
+                    title: Text(practiceModeName(mode)),
+                    subtitle: Text(switch (mode) {
+                      PracticeMode.scored when hasKey =>
+                        'You are recorded and marked.',
+                      PracticeMode.scored =>
+                        'Needs an OpenRouter key. Until then the sentence '
+                            'just repeats.',
+                      PracticeMode.hearYourself =>
+                        'Your try is played back to you. Next counts it as '
+                            'passed.',
+                      PracticeMode.justRepeat =>
+                        'The sentence loops with time for you to speak. Next '
+                            'counts it as passed.',
+                    }),
                     trailing: const Text('Change'),
                     onTap: onChangeMode,
                   ),

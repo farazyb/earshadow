@@ -111,13 +111,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                   if (scoring != null) ...[
                     const SectionHeading('3. How you practise'),
                     PracticeModePicker(
-                      scored: scoring.enabled,
-                      onChanged: (scored) async {
-                        await scoring.setEnabled(scored);
+                      mode: scoring.mode,
+                      onChanged: (mode) async {
+                        await scoring.setMode(mode);
                         if (mounted) setState(() {});
                       },
                     ),
-                    if (scoring.enabled && !scoring.hasKey)
+                    if (scoring.mode == PracticeMode.scored && !scoring.hasKey)
                       const Padding(
                         padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                         child: Text(

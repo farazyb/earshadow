@@ -12,7 +12,7 @@ Practise this pack, on a pack's own screen, has no time limit. It runs the pack 
 
 A passed sentence returns after 1, 3, 7 and then 21 days. A pass within two tries on its day moves it one step up; a pass on the third try or later, or a skip, puts it back to 1 day. After the pass that follows the 21-day wait it is done and does not return. A pass before the sentence is due, as when a pack is replayed, changes nothing. A sentence practised and not yet passed stays due.
 
-Without scoring there are no tries: Next after at least one full play is a pass, Next before that is not, and Skip is a skip.
+Without scoring, in Hear yourself and Just repeat alike, there are no tries: Next after at least one full play is a pass, Next before that is not, and Skip is a skip.
 
 Sentences passed before there was a schedule count as passed and return over the following seven days.
 

@@ -1,13 +1,29 @@
 import '../pack/pack.dart';
 import '../voice/voice_command.dart';
 
-/// Plays one clip. [play] completes when playback ends and says whether the
-/// clip played to its end; it is false when [stop] was called or the system
-/// interrupted playback (earbuds unplugged, audio focus lost or refused).
+/// Plays one clip, or the learner's try. [play] completes when playback ends
+/// and says whether the clip played to its end; it is false when [stop] was
+/// called or the system interrupted playback (earbuds unplugged, audio focus
+/// lost or refused).
 abstract class ClipPlayer {
   /// [speed] slows or hastens the voice and keeps its pitch.
   Future<bool> play(Pack pack, Sentence sentence, {double speed = 1});
+
+  /// Plays a take of [AttemptRecorder] and completes as [play] does. No copy of
+  /// it is left behind, however the playback ends.
+  Future<bool> playRecording(List<int> wav);
+
   Future<void> stop();
+}
+
+/// Keeps the voice listener from taking the learner's played-back try for the
+/// learner speaking now.
+abstract class TryEars {
+  /// Call, and wait for it, before the try plays.
+  Future<void> cover();
+
+  /// Call once the try has stopped sounding.
+  void uncover();
 }
 
 /// Speaks short cues with the phone's own voice. [speak] completes when the
@@ -156,6 +172,9 @@ abstract class PracticeLog {
 /// microphone cannot be used.
 abstract class CommandListener {
   Stream<VoiceCommand> get commands;
+
+  /// While true, nothing heard becomes a command, then or later.
+  set deaf(bool value);
   Future<void> start();
   Future<void> stop();
 }

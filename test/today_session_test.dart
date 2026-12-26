@@ -206,7 +206,8 @@ void main() {
     });
   });
 
-  test('a miss when time is up is the last turn, without "Try again"', () {
+  test('a miss when time is up is the last turn, and the try is still heard '
+      'against the original', () {
     fakeAsync((async) {
       final r = _Rig(
         prefs,
@@ -216,7 +217,8 @@ void main() {
       r.engine.start();
       async.elapse(const Duration(seconds: 20));
 
-      expect(r.speaker.spoken.last, 'Score 62. Work on pronunciation.');
+      expect(r.speaker.spoken.last, 'Score 62. Work on pronunciation. You said:');
+      expect(r.player.plays, ['s1', FakePlayer.tryPlay, 's1']);
       expect(r.over, isTrue);
       // Not passed, so it is still ready today.
       expect(r.entry(0)!.due, today());

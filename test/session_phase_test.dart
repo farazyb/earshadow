@@ -66,13 +66,14 @@ void main() {
       final r = _Rig([_unclearStation, goodAttempt]);
       r.engine.start();
       // Long enough for a miss, then a pass and the start of the next one.
-      async.elapse(const Duration(seconds: 24));
+      async.elapse(const Duration(seconds: 26));
 
-      expect(r.steps.take(10), [
+      expect(r.steps.take(11), [
         'listen',
         'yourTurn',
         'checking',
         'score 62 of 0',
+        'youSaid',
         'listen',
         'yourTurn',
         'checking',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import 'package:quick_actions/quick_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'audio/adapters.dart';
 import 'audio/device.dart';
 import 'audio/session_launcher.dart';
 import 'pack/pack_repository.dart';
@@ -20,6 +22,7 @@ import 'ui/server_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(forgetLeftTries());
   final prefs = await SharedPreferences.getInstance();
   final navigator = GlobalKey<NavigatorState>();
   final launcher = SessionLauncher.instance;

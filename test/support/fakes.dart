@@ -13,15 +13,32 @@ class FakePlayer implements ClipPlayer {
   Completer<bool>? _current;
   Timer? _timer;
 
+  /// The takes played back, in order; in [plays] each is [tryPlay].
+  final recordings = <List<int>>[];
+  static const tryPlay = 'try';
+
+  /// How long a take lasts.
+  static const tryLength = Duration(seconds: 2);
+
   @override
   Future<bool> play(Pack pack, Sentence sentence, {double speed = 1}) {
     plays.add(sentence.id);
     speeds.add(speed);
+    return _run(
+      Duration(milliseconds: (sentence.durationMs / speed).round()),
+    );
+  }
+
+  @override
+  Future<bool> playRecording(List<int> wav) {
+    plays.add(tryPlay);
+    recordings.add(wav);
+    return _run(tryLength);
+  }
+
+  Future<bool> _run(Duration length) {
     final done = Completer<bool>();
     _current = done;
-    final length = Duration(
-      milliseconds: (sentence.durationMs / speed).round(),
-    );
     _timer = Timer(length, () {
       if (!done.isCompleted) done.complete(true);
     });
@@ -133,7 +150,13 @@ class FakeListener implements CommandListener {
   bool listening = false;
   int stops = 0;
 
-  void say(VoiceCommand command) => _commands.add(command);
+  @override
+  bool deaf = false;
+
+  /// A deaf listener makes no command of what it hears.
+  void say(VoiceCommand command) {
+    if (!deaf) _commands.add(command);
+  }
 
   @override
   Stream<VoiceCommand> get commands => _commands.stream;

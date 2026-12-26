@@ -7,14 +7,18 @@ import '../engine/multi_press.dart';
 import '../engine/ports.dart';
 import '../engine/session_engine.dart';
 import '../voice/voice_command.dart';
+import 'device.dart';
 
 const repeatAction = 'repeat';
 
 /// Exposes a [SessionEngine] to Android as a media session: lock-screen
 /// controls, earbud buttons and the foreground playback service.
-class SessionHandler extends BaseAudioHandler {
-  SessionHandler({Future<void> Function()? closeApp})
-    : _closeApp = closeApp ?? SystemNavigator.pop {
+class SessionHandler extends BaseAudioHandler implements TryEars {
+  SessionHandler({
+    Future<void> Function()? closeApp,
+    Future<bool?> Function()? earbudsConnected,
+  }) : _closeApp = closeApp ?? SystemNavigator.pop,
+       _earbudsConnected = earbudsConnected ?? Device().earbudsConnected {
     _presses = MultiPressDetector(onCommand: _onPress);
   }
 
@@ -24,7 +28,11 @@ class SessionHandler extends BaseAudioHandler {
   late final MultiPressDetector _presses;
   StreamSubscription<SessionState>? _subscription;
   final Future<void> Function() _closeApp;
+  final Future<bool?> Function() _earbudsConnected;
   CommandListener? _listener;
+
+  /// Whether the try now playing can reach the microphone.
+  bool _covered = false;
   StreamSubscription<VoiceCommand>? _voice;
 
   SessionEngine get engine => _engine!;
@@ -61,9 +69,33 @@ class SessionHandler extends BaseAudioHandler {
       await listener.stop();
       return null;
     }
-    _listener = listener;
+    _listener = listener..deaf = _covered;
     _voice = listener.commands.listen(_onVoice);
     return null;
+  }
+
+  /// With earbuds the try goes into the ear, out of the microphone's reach, and
+  /// the learner can still speak a command over it. Out of a loudspeaker the
+  /// microphone hears it, so nothing is taken for a command meanwhile.
+  @override
+  Future<void> cover() async {
+    // A phone that does not answer is treated as playing out loud.
+    final earbuds = await _askEarbuds().timeout(
+      const Duration(seconds: 1),
+      onTimeout: () => null,
+    );
+    _covered = earbuds != true;
+    _listener?.deaf = _covered;
+  }
+
+  // A function passed in may answer with a Future<bool>, on which a timeout
+  // that yields null throws; this one is always a Future<bool?>.
+  Future<bool?> _askEarbuds() async => _earbudsConnected();
+
+  @override
+  void uncover() {
+    _covered = false;
+    _listener?.deaf = false;
   }
 
   /// Ends the engine first, so sound stops at once, then the microphone.

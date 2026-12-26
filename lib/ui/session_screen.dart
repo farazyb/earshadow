@@ -67,7 +67,8 @@ class SessionScreen extends StatelessWidget {
     final left = state?.timeLeft;
     final paused = state?.phase == SessionPhase.paused;
     final (background, foreground) = switch (state?.phase) {
-      SessionPhase.yourTurn => (colors.primary, colors.onPrimary),
+      SessionPhase.yourTurn ||
+      SessionPhase.youSaid => (colors.primary, colors.onPrimary),
       SessionPhase.score => (
           colors.tertiaryContainer,
           colors.onTertiaryContainer,
