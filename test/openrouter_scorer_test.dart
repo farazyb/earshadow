@@ -2,6 +2,10 @@
 // such as Gemini Flash". Guards that a recording of speech is sent as the
 // OpenRouter chat-completions audio input, that the three marks come back, that
 // silence costs no request, and that the key never reaches an error text.
+//
+// Also guards a bug: OpenRouter stopped serving the model the app asked for by
+// default and answered 404, so no attempt was scored. The replacement and the
+// reply's model and token counts are as a phone got them from OpenRouter.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -57,7 +61,7 @@ class _Server {
 
 String _reply(String content) => jsonEncode({
       'id': 'gen-1766490000-AbCdEf',
-      'model': 'google/gemini-2.5-flash',
+      'model': 'google/gemini-3.5-flash-lite',
       'choices': [
         {
           'index': 0,
@@ -65,7 +69,7 @@ String _reply(String content) => jsonEncode({
           'message': {'role': 'assistant', 'content': content},
         },
       ],
-      'usage': {'prompt_tokens': 180, 'completion_tokens': 22},
+      'usage': {'prompt_tokens': 250, 'completion_tokens': 33},
     });
 
 List<int> _speech() => File('test/fixtures/gettysburg_001.wav').readAsBytesSync();
@@ -124,7 +128,7 @@ void main() {
     final r = server.requests.single;
     expect(r.path, '/api/v1/chat/completions');
     expect(r.auth, 'Bearer $_key');
-    expect(r.body['model'], 'google/gemini-2.5-flash');
+    expect(r.body['model'], 'google/gemini-3.5-flash-lite');
     final content = (r.body['messages'] as List).single['content'] as List;
     expect(content[0]['text'], contains(_sentence.text));
     expect(content[1]['type'], 'input_audio');
