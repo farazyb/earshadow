@@ -6,7 +6,7 @@
 
 1. `ffmpeg` drops any picture and decodes the audio to 16 kHz mono.
 2. `faster-whisper` transcribes with word timings (GPU when available, model `small.en` by default). Silero VAD, the voice-activity detector bundled with faster-whisper, finds the stretches of speech.
-3. `shadowing_service/segmenter.py` cuts sentence clips of 1.5 to 8 seconds. A clip ends at a sentence end or at a pause of 0.6 seconds or more; a longer stretch is split at its best sentence end, pause or comma; a shorter one joins its neighbour. Cuts sit in the middle of the VAD silence between two words.
+3. `shadowing_service/segmenter.py` cuts sentence clips of 1.5 to 5 seconds. A clip ends at a sentence end or at a pause of 0.6 seconds or more; a longer stretch is split at its best sentence end, pause or comma; a shorter one joins its neighbour. Cuts sit in the middle of the VAD silence between two words. Packs made before keep the clips they have.
 4. `ffmpeg` cuts each clip as 64 kbit/s mono MP3 and the manifest is written and checked against the pack rules before the pack is moved into place.
 
 ## Run it

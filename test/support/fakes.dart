@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
@@ -79,6 +81,16 @@ class MemoryStore implements ProgressStore {
 
   @override
   Future<void> saveLastPackId(String packId) async => lastPack = packId;
+}
+
+/// A pack as the app ships it, with its real clip lengths.
+Pack bundledPack(String folder) {
+  final base = 'assets/packs/$folder';
+  return Pack.fromJson(
+    jsonDecode(File('$base/manifest.json').readAsStringSync())
+        as Map<String, dynamic>,
+    PackLocation.asset(base),
+  );
 }
 
 /// A three-sentence pack with the shape of the bundled sample.

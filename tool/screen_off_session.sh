@@ -204,13 +204,13 @@ adb shell dumpsys media_session > "$OUT/media_session.txt"
 grep -q "$PKG" "$OUT/media_session.txt" || fail "media session gone at the end"
 session_log > "$OUT/session.log"
 
-# The longest play-and-gap cycle in the sample pack is under 20 s, so a loop
-# logged in the last 30 s shows the session was still going at the end.
+# The default everyday pack's longest play-and-gap cycle is under 20 s, so a
+# loop logged in the last 30 s shows the session was still going at the end.
 LAST_LOOP_TS="$(grep 'loop index' "$OUT/session.log" | tail -1 | awk '{print int($1)}')"
 [ -n "$LAST_LOOP_TS" ] || fail "no loops logged"
 [ $((END_EPOCH - LAST_LOOP_TS)) -le 30 ] || fail "session stopped looping before the end"
-# Between two plays of one sentence the learner gets a gap as long as the
-# clip, so consecutive loops sit at least two clip lengths apart.
+# The learner's gap after a play is never shorter than the clip, so
+# consecutive loops of one sentence sit at least two clip lengths apart.
 session_log | grep 'loop index=' | awk '
   { ts = $1; for (i = 1; i <= NF; i++) { if ($i ~ /^index=/) idx = substr($i, 7); if ($i ~ /^loops=/) n = substr($i, 7); if ($i ~ /^ms=/) ms = substr($i, 4) }
     if (idx == pidx && n == pn + 1 && ts - pts < 2 * ms / 1000.0) { bad++; print "too close: " $0 }

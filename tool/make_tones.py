@@ -1,9 +1,10 @@
-"""Writes the two tones that answer a spoken command, into assets/tones/.
+"""Writes the app's tones into assets/tones/.
 
     python tool/make_tones.py
 
-heard.wav rises and not_heard.wav falls and sits lower, so the two are told
-apart without looking. Needs only Python.
+your_turn.wav is one note, saying that the learner is now recorded. heard.wav
+rises and not_heard.wav falls and sits lower, and the two answer a spoken
+command, told apart without looking. Needs only Python.
 """
 import math
 import pathlib
@@ -12,7 +13,11 @@ import wave
 
 RATE = 24000
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / "assets" / "tones"
-TONES = {"heard": ((784, 1175), 0.10), "not_heard": ((392, 294), 0.13)}
+TONES = {
+    "your_turn": ((660,), 0.16),
+    "heard": ((784, 1175), 0.10),
+    "not_heard": ((392, 294), 0.13),
+}
 FADE = 0.012
 LOUDNESS = 0.25
 

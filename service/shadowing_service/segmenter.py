@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 MIN_CLIP_S = 1.5
-MAX_CLIP_S = 8.0
+MAX_CLIP_S = 5.0
 LEAD_S = 0.15  # silence kept before the first word of a clip
 TAIL_S = 0.30  # silence kept after the last word
 PAUSE_CUT_S = 0.6  # a pause this long ends a clip even without punctuation

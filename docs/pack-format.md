@@ -15,7 +15,7 @@ A pack whose manifest does not parse is left out of the list.
 {
   "format": "screenless-shadowing-pack/1",
   "id": "gettysburg-sample",
-  "title": "Gettysburg Address, sample",
+  "title": "Hard: Gettysburg Address",
   "language": "en",
   "license": "Public domain: text by Abraham Lincoln, 1863; reading by Shurtagal for LibriVox, https://archive.org/details/gettysburg_shurtagal_librivox",
   "sentences": [
@@ -43,6 +43,8 @@ A pack whose manifest does not parse is left out of the list.
 
 Word timings are not used by playback or scoring yet; word lookup is to read them.
 
-## Sample pack
+## Bundled packs
 
-`assets/packs/gettysburg` holds nine sentences of the Gettysburg Address read by a human, from the LibriVox recording by Shurtagal (public domain). Sentences over 12 seconds are left out. `tool/make_sample_pack.py` cuts the recording into clips and takes word timings from faster-whisper, so they are approximate; it needs ffmpeg and the faster-whisper package.
+`assets/packs/everyday`, "Everyday sentences", holds 40 sentences of 2 to 12 words and 1.2 to 3.4 seconds, shortest first in groups, spoken by one computer voice (Kokoro-82M, Apache 2.0). It has no word timings. It is listed first, so it is what a learner who has practised nothing gets.
+
+`assets/packs/gettysburg`, "Hard: Gettysburg Address", is listed last, after packs on the phone, and holds nine sentences of the Gettysburg Address read by a human, from the LibriVox recording by Shurtagal (public domain). Sentences over 12 seconds are left out. `tool/make_sample_pack.py` cuts the recording into clips and takes word timings from faster-whisper, so they are approximate; it needs ffmpeg and the faster-whisper package.

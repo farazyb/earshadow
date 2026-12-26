@@ -91,7 +91,7 @@ say() {
     || fail "$wav: $keyword was heard but '$effect' never appeared in the session log"
   [ "$(count 'tone heard')" = $((tones_before + 1)) ] \
     || fail "$wav: $keyword did not get exactly one rising tone"
-  [ "$(count 'voice tone failed')" = 0 ] || fail "a tone could not be played"
+  [ "$(count 'tone failed')" = 0 ] || fail "a tone could not be played"
   pass "$wav -> $keyword -> tone, '$effect'"
 }
 
@@ -202,15 +202,18 @@ take_say "coach_next__${B}_r0.wav" coach_next 'skip index=0'
 pass "a spoken next on an unpassed sentence was refused once, and said again it skipped"
 take_scored 1
 take_say "coach_how_am_i_doing__${A}_r0.wav" coach_how_am_i_doing \
-  '0 of 9 sentences passed, 1 skipped\. Your last score on this sentence was 40\.'
+  '0 of [0-9]+ sentences passed, 1 skipped\. Your last score on this sentence was 40\.'
 take_say "coach_skip__${B}_r0.wav" coach_skip 'skip index=1'
 # A first try the spotter misses is scored as that sentence's attempt.
 take_say "coach_how_am_i_doing__${B}_r0.wav" coach_how_am_i_doing \
-  '0 of 9 sentences passed, 2 skipped\. (No score yet|Your last score on this sentence was 40)'
+  '0 of [0-9]+ sentences passed, 2 skipped\. (No score yet|Your last score on this sentence was 40)'
 adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml > "$OUT/preferences.xml"
 grep 'mastery.skipped' "$OUT/preferences.xml" | grep 's001' | grep -q 's002' \
   || fail "the two skipped sentences are not stored as skipped"
 pass "a spoken skip moved at once, and both skipped sentences are stored as skipped"
+# The progress report is still being spoken, and on a loudspeaker the app
+# ignores what overlaps its own voice.
+sleep 8
 else
 # Speech with command words but no wake word must change nothing. The decoy
 # sentences are played at all three rates in both voices, twice, because the

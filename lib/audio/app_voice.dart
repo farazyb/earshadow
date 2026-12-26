@@ -39,7 +39,7 @@ class AnnouncedSpeaker implements CueSpeaker {
   Future<void> stop() => _inner.stop();
 }
 
-/// Plays the two answering tones, made by tool/make_tones.py.
+/// Plays the app's tones, made by tool/make_tones.py.
 class AssetCueTones implements CueTones {
   AssetCueTones(this._voice, {this.log});
 
@@ -48,11 +48,15 @@ class AssetCueTones implements CueTones {
   final _player = AudioPlayer();
 
   @override
-  Future<void> play(CueTone tone) => _voice.during(() async {
-    final file = switch (tone) {
-      CueTone.heard => 'heard',
-      CueTone.notHeard => 'not_heard',
-    };
+  Future<void> play(CueTone tone) => switch (tone) {
+    // Not announced as the app's voice: the learner starts speaking right
+    // after it, and on the loudspeaker their words would be ignored with it.
+    CueTone.yourTurn => _play('your_turn'),
+    CueTone.heard => _voice.during(() => _play('heard')),
+    CueTone.notHeard => _voice.during(() => _play('not_heard')),
+  };
+
+  Future<void> _play(String file) async {
     try {
       await _player.setAudioSource(AudioSource.asset('assets/tones/$file.wav'));
       // play() never returns when audio focus is refused.
@@ -61,8 +65,8 @@ class AssetCueTones implements CueTones {
       // the next one by itself.
       await _player.pause();
     } on Object catch (e) {
-      // A tone that cannot play must not stop the words after it.
-      log?.call('voice tone failed: ${e.runtimeType}');
+      // A tone that cannot play must not stop the session.
+      log?.call('tone failed: ${e.runtimeType}');
     }
-  });
+  }
 }

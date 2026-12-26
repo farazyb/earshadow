@@ -137,9 +137,17 @@ abstract class SessionView {
   int get actions;
 }
 
-/// The short sounds that answer a spoken command: rising when it was heard,
-/// low when it was not understood or came too late.
-enum CueTone { heard, notHeard }
+/// The short sounds of the app.
+enum CueTone {
+  /// The learner is now recorded.
+  yourTurn,
+
+  /// A spoken command was heard.
+  heard,
+
+  /// Something said to the app was not understood or came too late.
+  notHeard,
+}
 
 abstract class CueTones {
   /// Completes when the tone has played.
