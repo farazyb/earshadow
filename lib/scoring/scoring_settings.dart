@@ -26,7 +26,11 @@ class SecureKeyStore implements KeyStore {
   Future<void> write(String key) => _storage.write(key: _name, value: key);
 }
 
-/// The OpenRouter key, whether attempts are scored, the pass mark and which
+/// How a turn is practised: recorded and marked, recorded and played back, or
+/// only given time.
+enum PracticeMode { scored, hearYourself, justRepeat }
+
+/// The OpenRouter key, how turns are practised, the pass mark and which
 /// microphone records.
 ///
 /// The key lives in Keystore-backed storage (kept out of Android's backups by
@@ -94,6 +98,9 @@ class ScoringSettings {
   final KeyStore _keys;
   String _key;
 
+  static const _mode = 'practice.mode';
+
+  /// The switch that preceded [_mode]: off meant just repeat.
   static const _enabled = 'scoring.enabled';
   static const _passScore = 'scoring.passScore';
   static const _phoneMic = 'scoring.phoneMic';
@@ -108,9 +115,15 @@ class ScoringSettings {
   String get key => _key.isNotEmpty ? _key : _presetKey;
   bool get hasKey => key.isNotEmpty;
 
-  /// The switch is on until the learner turns it off; scoring still needs a key.
-  bool get enabled => _prefs.getBool(_enabled) ?? true;
-  bool get active => enabled && hasKey;
+  /// Scored until the learner chooses otherwise.
+  PracticeMode get mode =>
+      PracticeMode.values.asNameMap()[_prefs.getString(_mode)] ??
+      (_prefs.getBool(_enabled) == false
+          ? PracticeMode.justRepeat
+          : PracticeMode.scored);
+
+  /// Whether turns are marked; [PracticeMode.scored] without a key repeats.
+  bool get active => mode == PracticeMode.scored && hasKey;
 
   int get passScore => (_prefs.getInt(_passScore) ?? defaultPassScore)
       .clamp(minPassScore, maxPassScore);
@@ -122,19 +135,20 @@ class ScoringSettings {
   String? get baseUrl => _presetUrl.isEmpty ? null : _presetUrl;
   String? get model => _presetModel.isEmpty ? null : _presetModel;
 
-  Future<void> save({
-    required String key,
-    required bool enabled,
-    required int passScore,
-    required bool phoneMic,
-  }) async {
+  /// Throws when the phone cannot store the key, leaving the old one in use.
+  Future<void> setKey(String key) async {
+    await _keys.write(key.trim());
     _key = key.trim();
-    await _keys.write(_key);
-    await _prefs.setBool(_enabled, enabled);
-    await _prefs.setInt(
-      _passScore,
-      passScore.clamp(minPassScore, maxPassScore),
-    );
-    await _prefs.setBool(_phoneMic, phoneMic);
   }
+
+  Future<void> setMode(PracticeMode mode) =>
+      _prefs.setString(_mode, mode.name);
+
+  Future<void> setPassScore(int passScore) => _prefs.setInt(
+        _passScore,
+        passScore.clamp(minPassScore, maxPassScore),
+      );
+
+  Future<void> setPhoneMic(bool phoneMic) =>
+      _prefs.setBool(_phoneMic, phoneMic);
 }

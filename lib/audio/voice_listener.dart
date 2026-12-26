@@ -37,9 +37,17 @@ class SherpaCommandListener implements CommandListener {
   sherpa.OnlineStream? _stream;
   StreamSubscription<Uint8List>? _mic;
   int? _pending;
+  var _deaf = false;
 
   @override
   Stream<VoiceCommand> get commands => _commands.stream;
+
+  @override
+  set deaf(bool value) {
+    // A new stream, so that no phrase is finished from what was heard before.
+    if (_deaf && !value && _stream != null) _freshStream();
+    _deaf = value;
+  }
 
   @override
   Future<void> start() async {
@@ -119,8 +127,10 @@ class SherpaCommandListener implements CommandListener {
   static const _slice = _sampleRate ~/ 10;
 
   void _spot(sherpa.KeywordSpotter spotter, Float32List samples) {
+    // The gate goes on hearing, so that its pauses match the room's.
     _gate.add(samples);
     if (_gate.takeLongPause()) _freshStream();
+    if (_deaf) return;
     final live = _stream!;
     live.acceptWaveform(samples: samples, sampleRate: _sampleRate);
     while (spotter.isReady(live)) {

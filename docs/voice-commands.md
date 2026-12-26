@@ -11,8 +11,8 @@ words such as "next" do not trigger anything while the learner shadows.
   feeds it to sherpa-onnx's keyword spotter (zipformer gigaspeech 3.3M, int8,
   bundled in `assets/voice/`). Everything runs on the phone.
 - The microphone runs inside the session's foreground service (types
-  mediaPlayback and microphone). The listener starts from the setup screen,
-  or from the home-screen shortcut, after the service is up; Android refuses
+  mediaPlayback and microphone). The listener starts with each session,
+  from a Start button or the home-screen shortcut, after the service is up; Android refuses
   to start background microphone use with the screen off.
 - A new keyword stream replaces the old one after each hit and after a second
   of silence: one long-running stream stopped matching phrases that a fresh
@@ -33,7 +33,8 @@ words such as "next" do not trigger anything while the learner shadows.
   level is known.
 - If the microphone permission is refused, no session starts
   (`docs/scoring.md`, Microphone). A listener that cannot start for any other
-  reason leaves the session running, and the setup screen says why.
+  reason leaves the session running; the session screen says why and the app
+  says it aloud before the next play.
 - Stop takes two phrases. The first "Coach, stop" pauses and says "Paused. To
   end, say stop again after Coach." (the wake word is kept away from "stop" so
   the phone's own speaker cannot count as the second stop); a second one while
@@ -48,6 +49,8 @@ words such as "next" do not trigger anything while the learner shadows.
 
 ## With scoring on
 
+Hear yourself records its turns the same way, so what follows about a command said during a take holds there too.
+
 Commands work while an attempt is being recorded: the listener and the attempt
 recorder each open the microphone. A command heard during a take throws the
 take away unsent. The command words can still reach the scoring service: when
@@ -59,10 +62,13 @@ being said it is sent and only its score is dropped.
   phone says "Not mastered yet. To skip, say next again after Coach.", and a
   second next skips.
 - "Coach, skip" is deliberate, so it skips at once. The sentence is stored as
-  skipped and comes back at the end of the pack.
+  skipped; a pack run comes back to it at the end, Today's session leaves it
+  for tomorrow (`docs/review.md`).
 - "Coach, how am I doing" says how many sentences are passed and skipped, and
   the last score of this sentence in this session. Without scoring it says how
   many sentences were practised and how often this one played.
+
+While the learner's try is played back (`docs/scoring.md`, Hearing your try), what happens depends on where the sound goes. With earbuds or headphones connected the microphone cannot hear the try, so listening goes on and a said command stops it. Through the loudspeaker, or when the phone cannot say where sound goes, nothing heard counts as a command until the try has ended, and listening then starts afresh, so words in the recording are not joined to what is said next. Earbud presses and the lock-screen buttons work either way. Android reports a Bluetooth speaker the same way as Bluetooth earbuds, so through one a command word spoken in the try could be heard as a command.
 
 ## Keywords
 

@@ -1,6 +1,9 @@
 package app.shadowing.screenless_shadowing
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -46,7 +49,32 @@ class MainActivity : AudioServiceActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.shadowing/device")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "earbudsConnected" -> result.success(earbudsConnected())
+                    "moveToBack" -> result.success(moveTaskToBack(true))
+                    else -> result.notImplemented()
+                }
+            }
         if (!replayed) handleShare(intent)
+    }
+
+    private fun earbudsConnected(): Boolean {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in earbudTypes() }
+    }
+
+    private fun earbudTypes(): List<Int> {
+        val types = mutableListOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+        )
+        if (Build.VERSION.SDK_INT >= 28) types.add(AudioDeviceInfo.TYPE_HEARING_AID)
+        if (Build.VERSION.SDK_INT >= 31) types.add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+        return types
     }
 
     override fun onNewIntent(intent: Intent) {

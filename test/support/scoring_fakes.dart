@@ -28,8 +28,8 @@ class FakeRecorder implements AttemptRecorder {
   /// How long [cancel] takes, as when it waits behind an opening call link.
   final Duration cancelDelay;
 
-  /// The learner says nothing. Otherwise they speak once, late enough that the
-  /// take ends where a silent one would.
+  /// The learner says nothing. Otherwise they speak once, 2.3 s in, so the
+  /// take ends 3.8 s after it began.
   final bool silent;
   var recording = false;
   var linkUp = false;
@@ -52,7 +52,7 @@ class FakeRecorder implements AttemptRecorder {
     started++;
     if (!silent) {
       _speech = Timer(
-        const Duration(milliseconds: 2800),
+        const Duration(milliseconds: 2300),
         () => voiceLevels.add(true),
       );
     }
@@ -114,3 +114,17 @@ const goodAttempt =
 /// A miss: marks averaging 62, pronunciation weakest.
 const weakAttempt =
     AttemptScore(vocabulary: 70, pronunciation: 48, fluency: 68);
+
+/// Each tone takes [length] to play, 0.16 s for the turn tone's own.
+class FakeTones implements CueTones {
+  FakeTones([this.length = const Duration(milliseconds: 160)]);
+
+  final Duration length;
+  final played = <CueTone>[];
+
+  @override
+  Future<void> play(CueTone tone) {
+    played.add(tone);
+    return Future<void>.delayed(length);
+  }
+}

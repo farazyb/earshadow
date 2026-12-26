@@ -15,7 +15,7 @@ class _DroppingSpeaker implements CueSpeaker {
   var speaking = false;
 
   @override
-  Future<void> speak(String text) async {
+  Future<void> speak(String text, {String? language}) async {
     if (speaking) return;
     speaking = true;
     said.add(text);

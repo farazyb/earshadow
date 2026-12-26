@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:record/record.dart';
@@ -5,11 +7,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/ports.dart';
 import '../engine/session_engine.dart';
+import '../meaning/meaning_models.dart';
+import '../meaning/meaning_settings.dart';
+import '../meaning/mlkit_translator.dart';
+import '../meaning/saved_meanings.dart';
 import '../pack/pack.dart';
 import '../scoring/openrouter_scorer.dart';
+import '../review/history.dart';
+import '../review/review_book.dart';
 import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
+import 'app_voice.dart';
 import 'queued_speaker.dart';
+import 'session_control.dart';
 import 'session_handler.dart';
 import 'voice_listener.dart';
 
@@ -26,10 +36,11 @@ class MicrophoneDenied implements Exception {
 }
 
 /// Starts and stops the one practice session the app runs at a time.
-class SessionLauncher {
+class SessionLauncher implements SessionControl {
   SessionLauncher._();
   static final instance = SessionLauncher._();
 
+  Future<SessionHandler>? _initing;
   SessionHandler? _handler;
   final _player = JustAudioClipPlayer();
 
@@ -37,41 +48,95 @@ class SessionLauncher {
   /// until it is disposed.
   final _microphone = AudioRecorder();
 
+  final _tones = AssetCueTones(log: (m) => debugPrint('[session] $m'));
+
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
-  final speaker = QueuedCueSpeaker(TtsCueSpeaker());
+  late final speaker = QueuedCueSpeaker(_voice);
 
-  /// Starts a session and says why voice control is off, if it is.
-  Future<String?> start(Pack pack) async {
-    final prefs = await SharedPreferences.getInstance();
-    // Asked before the service starts: see [MicrophoneDenied].
-    if (!await _microphone.hasPermission()) {
-      throw const MicrophoneDenied();
-    }
-    final settings = await ScoringSettings.load(
-      prefs,
-      SecureKeyStore(),
-      importFile: await ScoringSettings.debugKeyImportFile(),
-    );
-    final recorder = MicAttemptRecorder(
-      recorder: _microphone,
-      phoneMic: settings.phoneMic,
-    );
-    _handler ??= await AudioService.init(
-      builder: SessionHandler.new,
-      config: const AudioServiceConfig(
-        androidNotificationChannelId:
-            'app.shadowing.screenless_shadowing.session',
-        androidNotificationChannelName: 'Shadowing session',
-        androidStopForegroundOnPause: false,
-      ),
-    );
-    final engine = SessionEngine(
-      pack: pack,
-      player: _player,
-      speaker: speaker,
-      store: PrefsProgressStore(prefs),
-      scoring: settings.active
+  final _voice = TtsCueSpeaker();
+
+  /// Shared with the screens, so that a download is asked for once.
+  late final meaningModels = MeaningModels(
+    translator: MlKitTranslator(),
+    hasVoice: _voice.speaks,
+    log: (m) => debugPrint('[meaning] $m'),
+  );
+
+  final _status = ValueNotifier<SessionStatus>(const NoSession());
+
+  @override
+  ValueListenable<SessionStatus> get status => _status;
+
+  SessionEngine? _engine;
+  StreamSubscription<SessionState>? _states;
+
+  /// Bumped by every start and end, so work left over from an earlier session
+  /// can tell that it is no longer wanted.
+  int _generation = 0;
+
+  /// Whether the microphone may be used, asking for it when [request] is set.
+  Future<bool> microphone({required bool request}) =>
+      _microphone.hasPermission(request: request);
+
+  /// Plays one sentence outside a session.
+  Future<void> preview(Pack pack, Sentence sentence) async {
+    if (_status.value is SessionRunning) return;
+    await _player.stop();
+    await _player.play(pack, sentence);
+  }
+
+  Future<void> stopPreview() async {
+    if (_status.value is! SessionRunning) await _player.stop();
+  }
+
+  @override
+  Future<void> start(Pack pack) => _start(pack);
+
+  @override
+  Future<void> startToday(List<Pack> packs, Duration length) =>
+      _start(null, packs: packs, length: length);
+
+  /// Runs [pack] in order, or without one a timed session over [packs].
+  Future<void> _start(
+    Pack? pack, {
+    List<Pack> packs = const [],
+    Duration length = Duration.zero,
+  }) async {
+    if (_status.value is SessionRunning) return;
+    final generation = ++_generation;
+    bool stale() => generation != _generation;
+    _status.value = SessionRunning(pack);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // Asked before the service starts: see [MicrophoneDenied].
+      if (!await _microphone.hasPermission()) {
+        throw const MicrophoneDenied();
+      }
+      final settings = await ScoringSettings.load(
+        prefs,
+        SecureKeyStore(),
+        importFile: await ScoringSettings.debugKeyImportFile(),
+      );
+      final recorder = MicAttemptRecorder(
+        recorder: _microphone,
+        phoneMic: settings.phoneMic,
+      );
+      final handler = await (_initing ??= AudioService.init(
+        builder: SessionHandler.new,
+        config: const AudioServiceConfig(
+          androidNotificationChannelId:
+              'app.shadowing.screenless_shadowing.session',
+          androidNotificationChannelName: 'Shadowing session',
+          androidStopForegroundOnPause: false,
+        ),
+      ));
+      _handler = handler;
+      if (stale()) return;
+      await _player.stop();
+      final mastery = PrefsMasteryStore(prefs);
+      final store = PrefsProgressStore(prefs);
+      final scoring = settings.active
           ? Scoring(
               recorder: recorder,
               scorer: OpenRouterScorer(
@@ -79,29 +144,197 @@ class SessionLauncher {
                 model: settings.model ?? OpenRouterScorer.defaultModel,
                 baseUrl: settings.baseUrl ?? 'https://openrouter.ai/api/v1',
               ),
-              mastery: PrefsMasteryStore(prefs),
+              mastery: mastery,
               passScore: settings.passScore,
             )
-          : null,
-      log: (m) => debugPrint('[session] $m'),
-    );
-    final listener = SherpaCommandListener(
-      log: (m) => debugPrint('[voice] $m'),
-    );
-    await _handler!.attach(engine);
-    await engine.start();
-    return _handler!.listenTo(listener);
+          : null;
+      final hearYourself =
+          settings.mode == PracticeMode.hearYourself ? recorder : null;
+      void log(String m) => debugPrint('[session] $m');
+      final book = ReviewBook(
+        prefs,
+        mastery: mastery,
+        history: await FileHistory.open(),
+        log: log,
+      );
+      await book.load(pack == null ? packs : [pack]);
+      if (stale()) return;
+      final meaningSettings = MeaningSettings(prefs);
+      final language = meaningSettings.language;
+      final meanings = language == null
+          ? null
+          : SavedMeanings(prefs, language, meaningModels);
+      final SessionEngine engine;
+      if (pack != null) {
+        engine = SessionEngine(
+          pack: pack,
+          player: _player,
+          speaker: speaker,
+          tones: _tones,
+          store: store,
+          scoring: scoring,
+          hearYourself: hearYourself,
+          ears: handler,
+          practice: book,
+          meanings: meanings,
+          slowFirst: meaningSettings.slowFirst,
+          log: log,
+        );
+      } else {
+        final items = book.ready(packs).inOrder;
+        if (items.isEmpty) {
+          _status.value = const NoSession();
+          await handler.stop();
+          await speaker.speak(nothingDue);
+          return;
+        }
+        engine = SessionEngine.timed(
+          items: items,
+          length: length,
+          player: _player,
+          speaker: speaker,
+          tones: _tones,
+          store: store,
+          scoring: scoring,
+          hearYourself: hearYourself,
+          ears: handler,
+          practice: book,
+          meanings: meanings,
+          slowFirst: meaningSettings.slowFirst,
+          log: log,
+        );
+      }
+      final listener = SherpaCommandListener(
+        log: (m) => debugPrint('[voice] $m'),
+      );
+      handler.onSpokenStop = _spokenStop;
+      await handler.attach(engine);
+      if (stale()) {
+        // With a newer session starting, only this engine must go.
+        if (_status.value is SessionRunning) {
+          await engine.stop();
+        } else {
+          await handler.stop();
+        }
+        return;
+      }
+      _engine = engine;
+      _states = engine.states.listen(
+        (state) => _onState(pack, state),
+        // The system can stop the handler itself, as when its notification is
+        // dismissed.
+        onDone: () {
+          if (identical(engine, _engine)) _end();
+        },
+      );
+      await engine.start();
+      if (stale()) return;
+      final problem = await handler.listenTo(listener);
+      if (stale() || problem == null) return;
+      final running = _status.value;
+      if (running is! SessionRunning) return;
+      _status.value = SessionRunning(
+        pack,
+        state: running.state,
+        voiceProblem: problem,
+      );
+      engine.announce(problem);
+    } on Object {
+      if (!stale()) {
+        _end();
+        _status.value = const NoSession();
+        await _handler?.stop();
+      }
+      rethrow;
+    }
   }
 
-  /// Carries on a session that is paused; false when none is running.
-  Future<bool> resume() async {
-    final handler = _handler;
-    if (handler == null || !handler.hasSession) return false;
-    await handler.play();
-    return true;
+  void _onState(Pack? pack, SessionState state) {
+    final running = _status.value;
+    if (running is! SessionRunning) return;
+    _status.value = SessionRunning(
+      pack,
+      state: state,
+      voiceProblem: running.voiceProblem,
+    );
+    if (state.over) unawaited(_timeOver());
   }
 
+  /// A timed session ran out. The result is said while the service is still
+  /// up, so that it is heard with the screen off; the app stays open to show
+  /// it.
+  Future<void> _timeOver() async {
+    final ended = _end();
+    final generation = _generation;
+    await _handler?.detach();
+    if (ended != null && generation == _generation) {
+      await speaker.speak(spokenResult(ended.summary, ended.practised));
+    }
+    if (generation == _generation) await _handler?.stop();
+  }
+
+  /// Takes the session off the screens at once and returns its result; null
+  /// when it had not got as far as an engine.
+  SessionEnded? _end() {
+    _generation++;
+    final running = _status.value;
+    final engine = _engine;
+    _engine = null;
+    unawaited(_states?.cancel());
+    _states = null;
+    if (running is! SessionRunning) return null;
+    if (engine == null) {
+      _status.value = const NoSession();
+      return null;
+    }
+    final ended = SessionEnded(running.pack, engine.summary, engine.practised);
+    _status.value = ended;
+    return ended;
+  }
+
+  @override
   Future<void> stop() async {
+    final ended = _end();
+    final generation = _generation;
     await _handler?.stop();
+    if (ended != null && generation == _generation) {
+      await speaker.speak(spokenResult(ended.summary, ended.practised));
+    }
+  }
+
+  /// The farewell of a spoken stop, said before the app closes.
+  Future<bool> _spokenStop() async {
+    final ended = _end();
+    final generation = _generation;
+    await _handler?.detach();
+    if (ended != null && generation == _generation) {
+      await speaker.speak(spokenResult(ended.summary, ended.practised));
+    }
+    return generation == _generation;
+  }
+
+  @override
+  Future<void> resume() async => _engine?.resume();
+
+  @override
+  Future<void> pause() async => _engine?.pause();
+
+  @override
+  Future<void> repeat() async => _engine?.repeat();
+
+  @override
+  Future<void> next() async => _engine?.next();
+
+  @override
+  Future<void> back() async => _engine?.back();
+
+  @override
+  void dismiss() {
+    if (_status.value is! SessionEnded) return;
+    // Whatever is next, a spoken stop's farewell must not close the app now.
+    _generation++;
+    _status.value = const NoSession();
+    final handler = _handler;
+    if (handler != null && !handler.hasSession) unawaited(handler.stop());
   }
 }

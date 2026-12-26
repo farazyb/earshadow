@@ -10,17 +10,86 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../engine/ports.dart';
 import '../pack/pack.dart';
 
+/// How long a play may take before it is given up. A slowed clip lasts longer
+/// than its own length.
+Duration clipTimeout(Duration clip, double speed) =>
+    clip * (1 / speed) + const Duration(seconds: 5);
+
+const _takeName = 'attempt.wav';
+const _tryName = 'try.wav';
+
+/// Deletes what a process that ended mid-turn left of the learner's voice.
+Future<void> forgetLeftTries([Directory? tempDir]) async {
+  final dir = tempDir ?? await getTemporaryDirectory();
+  for (final name in [_takeName, _tryName]) {
+    await _delete(File('${dir.path}/$name'));
+  }
+}
+
+/// Gone already is as good as deleted.
+Future<void> _delete(File file) async {
+  try {
+    await file.delete();
+  } on PathNotFoundException {
+    return;
+  }
+}
+
 class JustAudioClipPlayer implements ClipPlayer {
+  JustAudioClipPlayer({this.tempDir});
+
+  final Directory? tempDir;
   final _player = AudioPlayer();
 
+  /// Counts [stop] calls, so that a try still being loaded is not started.
+  var _stops = 0;
+
+  /// The file of the try being played.
+  File? _try;
+
   @override
-  Future<bool> play(Pack pack, Sentence sentence) async {
+  Future<bool> play(Pack pack, Sentence sentence, {double speed = 1}) async {
+    // The player keeps its speed from clip to clip, so each play sets it.
+    await _player.setSpeed(speed);
     final path = pack.clipPath(sentence);
     if (pack.location.isAsset) {
       await _player.setAudioSource(AudioSource.asset(path));
     } else {
       await _player.setFilePath(path);
     }
+    return _playLoaded(
+      clipTimeout(Duration(milliseconds: sentence.durationMs), speed),
+    );
+  }
+
+  // just_audio plays a file or a URL, so the take goes to a file for as long as
+  // it plays. The loopback server a byte source would need is open to every
+  // app on the phone.
+  @override
+  Future<bool> playRecording(List<int> wav) async {
+    final stops = _stops;
+    final dir = tempDir ?? await getTemporaryDirectory();
+    final file = File('${dir.path}/$_tryName');
+    _try = file;
+    try {
+      await file.writeAsBytes(wav, flush: true);
+      if (stops != _stops) return false;
+      await _player.setSpeed(1);
+      final length = await _player.setFilePath(file.path);
+      if (stops != _stops) return false;
+      return await _playLoaded(clipTimeout(length ?? _longestTake, 1));
+    } on Object {
+      // A stop can fail the load it interrupts.
+      if (stops != _stops) return false;
+      rethrow;
+    } finally {
+      await _delete(file);
+    }
+  }
+
+  static const _longestTake = Duration(seconds: 40);
+
+  Future<bool> _playLoaded(Duration timeout) async {
     // just_audio's play() returns at the end of the clip or on pause, but
     // leaves playing true after a clip ends, so the next clip would start by
     // itself while play() returned at once. Pausing here resets that. When
@@ -31,7 +100,7 @@ class JustAudioClipPlayer implements ClipPlayer {
     // clip would restart by itself while the session shows paused.
     var timedOut = false;
     await _player.play().timeout(
-      Duration(milliseconds: sentence.durationMs) + const Duration(seconds: 5),
+      timeout,
       onTimeout: () => timedOut = true,
     );
     final completed =
@@ -45,7 +114,13 @@ class JustAudioClipPlayer implements ClipPlayer {
   }
 
   @override
-  Future<void> stop() => _player.stop();
+  Future<void> stop() async {
+    _stops++;
+    await _player.stop();
+    // Not left to the playback's own end, which a refused audio focus delays.
+    final left = _try;
+    if (left != null) await _delete(left);
+  }
 
   Future<void> dispose() => _player.dispose();
 }
@@ -55,18 +130,33 @@ class TtsCueSpeaker implements CueSpeaker {
 
   final FlutterTts _tts;
   Future<void>? _ready;
+  String? _language;
 
   Future<void> _init() => _ready ??= () async {
     await _tts.awaitSpeakCompletion(true);
-    // Cues are English words, so they must not follow the phone's own
-    // speech language.
-    await _tts.setLanguage('en-US');
     await _tts.setSpeechRate(0.5);
   }();
 
+  /// Whether the phone has a voice for [language], asked each time: one can be
+  /// installed while the app is open.
+  Future<bool> speaks(String language) async {
+    try {
+      return await _tts.isLanguageAvailable(language) == true;
+    } on Object {
+      return false;
+    }
+  }
+
   @override
-  Future<void> speak(String text) async {
+  Future<void> speak(String text, {String? language}) async {
     await _init();
+    // Cues are English words, so they must not follow the phone's own
+    // speech language, nor the language of the meaning said before them.
+    final wanted = language ?? 'en-US';
+    if (wanted != _language) {
+      await _tts.setLanguage(wanted);
+      _language = wanted;
+    }
     // flutter_tts never completes speak() after an engine error, so a cue
     // that overruns its expected length is dropped rather than hanging.
     await _tts
@@ -143,6 +233,9 @@ class MicAttemptRecorder implements AttemptRecorder {
         encoder: AudioEncoder.wav,
         sampleRate: 16000,
         numChannels: 1,
+        // The default takes audio focus and pauses the recording when the
+        // session's own turn tone takes it back.
+        audioInterruption: AudioInterruptionMode.none,
         androidConfig: phoneMic
             ? const AndroidRecordConfig(
                 manageBluetooth: false,
@@ -150,7 +243,7 @@ class MicAttemptRecorder implements AttemptRecorder {
               )
             : const AndroidRecordConfig(),
       ),
-      path: '${dir.path}/attempt.wav',
+      path: '${dir.path}/$_takeName',
     );
     await _levels?.cancel();
     _levels = _recorder
@@ -167,8 +260,8 @@ class MicAttemptRecorder implements AttemptRecorder {
     try {
       return await file.readAsBytes();
     } finally {
-      // The learner's voice is not kept after it is scored.
-      if (await file.exists()) await file.delete();
+      // The learner's voice stays on disk no longer than it takes to read.
+      await _delete(file);
     }
   }
 

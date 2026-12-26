@@ -3,35 +3,28 @@ import 'package:material_ui/material_ui.dart';
 import '../service/service_client.dart';
 import '../service/service_controller.dart';
 
-/// The curated library and the server settings.
-///
-/// Cleartext HTTP is allowed because the service sits on the home network or
-/// a Tailscale link; the token still travels with each request.
+/// The curated library on the computer, and the packs it has finished.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({
     super.key,
     required this.controller,
     required this.status,
-    required this.initialUrl,
-    required this.initialToken,
-    required this.saveSettings,
+    required this.onServer,
   });
 
   /// Builds the controller from the saved settings, so a saved change applies
   /// to the next action without restarting the app.
   final ServiceController Function() controller;
   final ValueNotifier<String> status;
-  final String initialUrl;
-  final String initialToken;
-  final Future<void> Function(String url, String token) saveSettings;
+
+  /// Opens the server settings; completes when they are closed.
+  final Future<void> Function() onServer;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  late final _url = TextEditingController(text: widget.initialUrl);
-  late final _token = TextEditingController(text: widget.initialToken);
   List<LibraryItem>? _items;
 
   @override
@@ -49,24 +42,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  Future<void> _save() async {
-    await widget.saveSettings(_url.text, _token.text);
-    widget.status.value = 'Server settings saved.';
+  Future<void> _changeServer() async {
+    await widget.onServer();
+    if (!mounted) return;
+    widget.status.value = '';
     await _refresh();
-  }
-
-  @override
-  void dispose() {
-    _url.dispose();
-    _token.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final items = _items;
     return Scaffold(
-      appBar: AppBar(title: const Text('Library')),
+      appBar: AppBar(title: const Text('Get more recordings')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -98,6 +85,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 child: const Text('Download finished packs'),
               ),
             ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 64,
+              child: OutlinedButton(
+                onPressed: _changeServer,
+                child: const Text('Server settings'),
+              ),
+            ),
             if (items != null)
               for (var i = 0; i < items.length; i++)
                 Padding(
@@ -110,23 +105,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                 ),
-            const SizedBox(height: 24),
-            Semantics(
-              header: true,
-              child: Text('Server', style: Theme.of(context).textTheme.titleMedium),
-            ),
-            TextField(
-              controller: _url,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(labelText: 'Server address'),
-            ),
-            TextField(
-              controller: _token,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Access token'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(onPressed: _save, child: const Text('Save server settings')),
           ],
         ),
       ),

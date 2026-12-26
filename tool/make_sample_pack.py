@@ -90,7 +90,7 @@ def main() -> None:
     manifest = {
         "format": "screenless-shadowing-pack/1",
         "id": "gettysburg-sample",
-        "title": "Gettysburg Address, sample",
+        "title": "Hard: Gettysburg Address",
         "language": "en",
         "license": "Public domain: text by Abraham Lincoln, 1863; reading by "
                    f"Shurtagal for LibriVox, {SOURCE_URL}",
