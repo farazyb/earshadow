@@ -30,7 +30,7 @@ class OpenRouterScorer implements AttemptScorer {
     HttpClient? client,
   }) : _client = (client ?? HttpClient())..connectionTimeout = timeout;
 
-  static const defaultModel = 'google/gemini-2.5-flash';
+  static const defaultModel = 'google/gemini-3.5-flash-lite';
 
   /// Quieter than this, a 16-bit recording holds only room noise (about 0.5%
   /// of full scale), and a model asked to judge it would invent a score.
