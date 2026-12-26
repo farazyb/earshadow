@@ -116,3 +116,22 @@ abstract class CommandListener {
   Future<void> start();
   Future<void> stop();
 }
+
+/// What the listener needs to know about the session it listens for.
+abstract class SessionView {
+  /// The text of the sentence being practised.
+  String get sentence;
+  bool get paused;
+
+  /// Goes up with every command, press and pause.
+  int get actions;
+}
+
+/// The short sounds that answer a spoken command: rising when it was heard,
+/// low when it was not understood or came too late.
+enum CueTone { heard, notHeard }
+
+abstract class CueTones {
+  /// Completes when the tone has played.
+  Future<void> play(CueTone tone);
+}
