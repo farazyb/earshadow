@@ -49,6 +49,9 @@ abstract class SessionControl {
   /// does.
   Future<void> startToday(List<Pack> packs, Duration length);
 
+  /// Practises [items] in that order for [length]. Throws as [start] does.
+  Future<void> startSentences(List<PracticeItem> items, Duration length);
+
   Future<void> stop();
   Future<void> resume();
   Future<void> pause();

@@ -81,10 +81,21 @@ class SessionLauncher implements SessionControl {
   Future<void> startToday(List<Pack> packs, Duration length) =>
       _start(null, packs: packs, length: length);
 
-  /// Runs [pack] in order, or without one a timed session over [packs].
+  @override
+  Future<void> startSentences(List<PracticeItem> items, Duration length) =>
+      _start(
+        null,
+        packs: {for (final item in items) item.pack}.toList(),
+        items: items,
+        length: length,
+      );
+
+  /// Runs [pack] in order, or without one a timed session over [items], by
+  /// default what is ready across [packs].
   Future<void> _start(
     Pack? pack, {
     List<Pack> packs = const [],
+    List<PracticeItem>? items,
     Duration length = Duration.zero,
   }) async {
     if (_status.value is SessionRunning) return;
@@ -153,15 +164,15 @@ class SessionLauncher implements SessionControl {
           log: log,
         );
       } else {
-        final items = book.ready(packs).inOrder;
-        if (items.isEmpty) {
+        final list = items ?? book.ready(packs).inOrder;
+        if (list.isEmpty) {
           _status.value = const NoSession();
           await handler.stop();
           await speaker.speak(nothingDue);
           return;
         }
         engine = SessionEngine.timed(
-          items: items,
+          items: list,
           length: length,
           player: _player,
           speaker: speaker,

@@ -23,3 +23,14 @@ The schedule lives in the app's preferences, one JSON entry per pack (`review.<p
 ## Practice history
 
 `history.jsonl` in the app's private storage holds one line per try: the time, pack, sentence, seconds of practice, and when the try was scored its three marks and, for a miss, the unclear word. It holds no sound and no key, is left out of Android backups with the rest of the app's data, and goes when the app is removed. A try is one full play with the learner's turn after it; a play cut off before its end is not one.
+
+## Progress
+
+Progress counts from the history:
+
+- Practice time for today and the six days before, a bar per day. It is the seconds of the logged tries, so cues and the time between turns are not in it, and the figure is lower than the length of the sessions.
+- The five words most often named unclear, over the whole history, the latest of equals first. A word counts only while the sentence it was named on is on the phone and holds it.
+
+Sentences passed is the count of mastered sentences, as Packs shows it; the history does not record passes. An empty history shows one sentence and Start practice. Without scoring (Just repeat, or no key) one sentence says the words need Scored practice.
+
+Practise these words runs every sentence holding one of the five words as a session of the length chosen on Today: first those a word was missed on, then by the harder word, then pack order. It ends and is gated like Today's session, and Carry on on its result runs the same sentences again.

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../audio/session_control.dart';
 import '../engine/ports.dart';
 import '../pack/pack.dart';
+import '../review/history.dart';
 import '../scoring/scoring_settings.dart';
 
 /// Everything the screens reach outside themselves.
@@ -11,6 +12,7 @@ class AppServices {
   const AppServices({
     required this.prefs,
     required this.loadPacks,
+    required this.loadHistory,
     required this.session,
     required this.speaker,
     required this.loadScoring,
@@ -28,6 +30,9 @@ class AppServices {
 
   final SharedPreferences prefs;
   final Future<List<Pack>> Function() loadPacks;
+
+  /// Every try so far, oldest first.
+  final Future<List<TryRecord>> Function() loadHistory;
   final SessionControl session;
   final CueSpeaker speaker;
   final Future<ScoringSettings> Function() loadScoring;

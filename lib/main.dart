@@ -9,6 +9,7 @@ import 'app.dart';
 import 'audio/device.dart';
 import 'audio/session_launcher.dart';
 import 'pack/pack_repository.dart';
+import 'review/history.dart';
 import 'scoring/scoring_settings.dart';
 import 'service/service_client.dart';
 import 'service/service_controller.dart';
@@ -98,6 +99,7 @@ Future<void> main() async {
       services: AppServices(
         prefs: prefs,
         loadPacks: PackRepository().list,
+        loadHistory: () async => (await FileHistory.open()).load(),
         session: launcher,
         speaker: speaker,
         loadScoring: () async => ScoringSettings.load(

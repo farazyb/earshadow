@@ -18,16 +18,20 @@ class BigButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        height: 80,
+  Widget build(BuildContext context) => ConstrainedBox(
+        // At least 80 high, and taller when a large text size wraps the label.
+        constraints: const BoxConstraints(
+          minWidth: double.infinity,
+          minHeight: 80,
+        ),
         child: FilledButton(
           // As the button's text style, so the label keeps the button's colour.
           style: FilledButton.styleFrom(
             textStyle: Theme.of(context).textTheme.titleLarge,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           ),
           onPressed: onPressed,
-          child: Text(label),
+          child: Text(label, textAlign: TextAlign.center),
         ),
       );
 }

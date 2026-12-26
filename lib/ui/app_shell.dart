@@ -7,6 +7,7 @@ import '../audio/adapters.dart';
 import '../audio/session_control.dart';
 import '../engine/ports.dart';
 import '../pack/pack.dart';
+import '../review/history.dart';
 import '../review/review_book.dart';
 import '../review/schedule.dart';
 import '../scoring/scoring_settings.dart';
@@ -47,9 +48,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   ScoringSettings? _scoring;
   String? _error;
 
-  /// What is being counted down to: a pack, or with a null pack today's
-  /// session.
-  ({Pack? pack})? _ready;
+  List<TryRecord>? _history;
+  bool _historyUnreadable = false;
+
+  /// What is being counted down to: a pack, chosen sentences, or with neither
+  /// today's session.
+  ({Pack? pack, List<PracticeItem>? items})? _ready;
+
+  /// The chosen sentences of the session last begun, for Carry on.
+  List<PracticeItem>? _items;
   bool _welcome = false;
   bool _shortcutWaiting = false;
   late SessionStatus _status = widget.services.session.status.value;
@@ -67,6 +74,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     services.listenForShortcut?.call(_onShortcut);
     _load();
     _loadScoring();
+    _loadHistory();
   }
 
   @override
@@ -111,6 +119,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (mounted) setState(() => _scoring = scoring);
   }
 
+  Future<void> _loadHistory() async {
+    try {
+      final history = await widget.services.loadHistory();
+      if (mounted) {
+        setState(() {
+          _history = history;
+          _historyUnreadable = false;
+        });
+      }
+    } on Object catch (e) {
+      debugPrint('[progress] history unreadable: ${e.runtimeType}');
+      if (mounted) setState(() => _historyUnreadable = true);
+    }
+  }
+
   void _onStatus() {
     if (!mounted) return;
     final before = _status;
@@ -120,6 +143,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (before is SessionRunning && now is! SessionRunning) {
       _load();
       _loadScoring();
+      _loadHistory();
     }
   }
 
@@ -146,30 +170,51 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         .length;
   }
 
+  /// A sentence a copied pack repeats counts once.
+  int get _passedTotal => {
+    for (final pack in _packs ?? const <Pack>[])
+      for (final s in pack.sentences)
+        if (_mastery[pack.id]?[s.id] == Mastery.mastered)
+          PracticeItem(pack, s).key,
+  }.length;
+
+  void _selectTab(int tab) {
+    setState(() => _tab = tab);
+    // A session's last try may be written after its result shows, so Progress
+    // reads again when opened.
+    if (tab == 2) unawaited(_loadHistory());
+  }
+
   void _popToRoot() =>
       Navigator.of(context).popUntil((route) => route.isFirst);
 
   /// Every start, the shortcut's included, goes through Get ready. Without a
-  /// [pack] it is today's session.
-  void _getReady([Pack? pack]) {
+  /// [pack] or [items] it is today's session.
+  void _getReady({Pack? pack, List<PracticeItem>? items}) {
     _popToRoot();
     unawaited(widget.services.stopPreview());
     widget.services.session.dismiss();
     setState(() {
-      _ready = (pack: pack);
+      _ready = (pack: pack, items: items);
       _error = null;
     });
   }
 
-  Future<void> _begin(Pack? pack) async {
-    setState(() => _ready = null);
+  Future<void> _begin(Pack? pack, List<PracticeItem>? items) async {
+    setState(() {
+      _ready = null;
+      _items = items;
+    });
+    final session = widget.services.session;
+    final length = Duration(minutes: _minutes);
     try {
-      pack == null
-          ? await widget.services.session.startToday(
-              _packs ?? const [],
-              Duration(minutes: _minutes),
-            )
-          : await widget.services.session.start(pack);
+      if (pack != null) {
+        await session.start(pack);
+      } else if (items != null) {
+        await session.startSentences(items, length);
+      } else {
+        await session.startToday(_packs ?? const [], length);
+      }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
@@ -220,7 +265,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               today: dayOf(clock.now()),
               preview: widget.services.preview,
               stopPreview: widget.services.stopPreview,
-              onPractise: () => _getReady(pack),
+              onPractise: () => _getReady(pack: pack),
             ),
           ),
         );
@@ -242,7 +287,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return ReadyScreen(
         speaker: services.speaker,
         earbudsConnected: services.earbudsConnected,
-        onBegin: () => _begin(ready.pack),
+        onBegin: () => _begin(ready.pack, ready.items),
         onCancel: () => setState(() => _ready = null),
       );
     }
@@ -254,9 +299,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           services.session.dismiss();
         },
         onCarryOn:
-            status.pack == null && (_readyToday?.count ?? 0) == 0
+            status.pack == null &&
+                    _items == null &&
+                    (_readyToday?.count ?? 0) == 0
                 ? null
-                : () => _getReady(status.pack),
+                : () => _getReady(pack: status.pack, items: _items),
       );
     }
     if (_welcome) {
@@ -270,7 +317,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       body: _destination(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: _selectTab,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [
           NavigationDestination(
@@ -312,9 +359,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
       case 2:
         return ProgressScreen(
+          history: _packs == null ? null : _history,
+          unreadable: _historyUnreadable,
           packs: _packs ?? const [],
-          passed: _passed,
+          passed: _passedTotal,
+          scored: _scoring?.active ?? true,
+          now: clock.now(),
           onStart: (ready?.count ?? 0) == 0 ? null : _getReady,
+          onPractise: (items) => _getReady(items: items),
         );
       case 3:
         return SettingsScreen(
@@ -335,7 +387,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           hasKey: _scoring?.hasKey ?? true,
           error: _error,
           onStart: _getReady,
-          onChangeMode: () => setState(() => _tab = 3),
+          onChangeMode: () => _selectTab(3),
         );
     }
   }
