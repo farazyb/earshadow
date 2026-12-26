@@ -58,6 +58,7 @@ class SessionState {
     this.phase = SessionPhase.paused,
     this.result,
     this.finished = false,
+    this.scoringOff,
   });
 
   final int index;
@@ -73,6 +74,9 @@ class SessionState {
 
   /// The last sentence of the pack was passed, so nothing is left to play.
   final bool finished;
+
+  /// Why OpenRouter's refusal turned scoring off for the rest of the session.
+  final String? scoringOff;
 }
 
 /// Spoken after the first stop. The wake word and "stop" are kept apart: the
@@ -85,6 +89,26 @@ const _pressSkipPrompt = 'Not mastered yet. Press next again to skip.';
 /// Spoken when a said "next" is held back by the gate; the wake word is kept
 /// away from "next" for the same reason as in [stopPrompt].
 const spokenSkipPrompt = 'Not mastered yet. To skip, say next again after Coach.';
+
+/// What the learner hears when an attempt got no score: the cause, then what
+/// to do about it. As in [stopPrompt], the wake word is never said.
+String scoringProblemPrompt(ScoringProblem problem) => switch (problem) {
+      ScoringProblem.keyRefused => 'OpenRouter refused your key, so scoring is '
+          'off. Practice goes on without marks. To fix it, check the key at '
+          'openrouter.ai, then stop and enter it in Settings.',
+      ScoringProblem.noCredit => 'Your OpenRouter credit or spending limit has '
+          'run out, so scoring is off. Practice goes on without marks. Add '
+          'credit or raise the limit at openrouter.ai, then stop and start '
+          'again.',
+      ScoringProblem.modelRefused => 'OpenRouter would not run the scoring '
+          'model, so scoring is off. Practice goes on without marks. The app '
+          'may need an update.',
+      ScoringProblem.unreachable => 'No connection to OpenRouter, so that '
+          'attempt was not scored. Check your internet connection.',
+      ScoringProblem.busy => 'OpenRouter is busy, so that attempt was not '
+          'scored. Try again in a moment.',
+      ScoringProblem.unusable => 'Could not score that attempt.',
+    };
 
 /// Plays one sentence on a loop until a command moves on or, with scoring, an
 /// attempt passes it. Repeat restarts the sentence, next and back move one
@@ -141,9 +165,15 @@ class SessionEngine {
   final _unclear = <String>[];
   Map<String, Mastery> _mastery = {};
 
-  /// False once the microphone proved unusable, so the session carries on as
-  /// a plain loop instead of gating on scores it can never get.
+  /// False once the microphone proved unusable or scoring was refused for
+  /// good, so the session carries on as a plain loop instead of gating on
+  /// scores it can never get.
   bool _scoringOn = false;
+  String? _scoringOff;
+
+  /// A command cuts speech off, so the refusal stays owed until it has been
+  /// said to the end.
+  bool _refusalOwed = false;
 
   /// Set by a refused next; the following next, with nothing in between,
   /// skips the sentence.
@@ -170,6 +200,7 @@ class SessionEngine {
       phase: phase,
       result: phase == SessionPhase.score ? _result : null,
       finished: _finished,
+      scoringOff: _scoringOff,
     );
   }
 
@@ -184,7 +215,8 @@ class SessionEngine {
       }
     }
     return SessionSummary(
-      scored: _scoringOn,
+      // A refusal part-way leaves the passes before it standing.
+      scored: _scoringOn || _passedNow.isNotEmpty,
       passed: _passedNow.length,
       practised: _heard.length,
       skipped: _skippedNow.difference(_passedNow).length,
@@ -459,6 +491,15 @@ class SessionEngine {
       if (live()) _log('cue spoken "$cue"');
     }
     while (live()) {
+      final refusal = _scoringOff;
+      if (_refusalOwed && refusal != null) {
+        _setPhase(SessionPhase.listen);
+        _log('cue "$refusal"');
+        await speaker.speak(refusal);
+        if (!live()) return;
+        _log('cue spoken "$refusal"');
+        _refusalOwed = false;
+      }
       final note = _note;
       if (note != null) {
         _note = null;
@@ -583,11 +624,29 @@ class SessionEngine {
         await speaker.speak('I did not hear you. Try again.');
       }
       return !live();
+    } on ScoringFailure catch (e) {
+      _log('score failed: ${e.problem.name}, ${e.detail}');
+      if (e.problem.lasting) {
+        // Kept even when a command has superseded this attempt: the next one
+        // would be refused too.
+        _scoringOn = false;
+        _scoringOff = scoringProblemPrompt(e.problem);
+        _refusalOwed = true;
+        if (!live()) {
+          _emit();
+          return true;
+        }
+        await _releaseMic();
+      } else if (live()) {
+        _setPhase(SessionPhase.listen);
+        await speaker.speak(scoringProblemPrompt(e.problem));
+      }
+      return !live();
     } on Object catch (e) {
       _log('score failed: ${e.runtimeType}');
       if (live()) {
         _setPhase(SessionPhase.listen);
-        await speaker.speak('Could not score that attempt.');
+        await speaker.speak(scoringProblemPrompt(ScoringProblem.unusable));
       }
       return !live();
     }

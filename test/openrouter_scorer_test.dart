@@ -6,6 +6,11 @@
 // Also guards a bug: OpenRouter stopped serving the model the app asked for by
 // default and answered 404, so no attempt was scored. The replacement and the
 // reply's model and token counts are as a phone got them from OpenRouter.
+//
+// And a bug: every failed score looked the same, so a learner could not tell a
+// refused model, key or credit from a lost connection. The refusal bodies follow
+// OpenRouter's "API Error Handling" and "Limits" pages; the "not a valid model
+// ID" wording is the one users report.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -177,37 +182,111 @@ void main() {
     expect(wavPeak([1, 2, 3]), 0);
   });
 
-  for (final c in <(String, (int, String))>[
-    ('a refused key', (401, '{"error":{"code":401,"message":"No auth credentials found"}}')),
-    ('an overloaded model', (503, '{"error":{"message":"upstream unavailable"}}')),
-    ('a reply that is not JSON marks', (200, _reply('I think that was good!'))),
-    ('a mark above 100', (200, _reply('{"vocabulary": 120, "pronunciation": 90, "fluency": 90}'))),
-    ('a missing mark', (200, _reply('{"vocabulary": 90, "pronunciation": 90}'))),
-    ('a reply with no choices', (200, '{"id":"gen-2","choices":[]}')),
+  for (final (name, reply, problem) in <(String, (int, String), ScoringProblem)>[
+    (
+      'a refused key',
+      (401, '{"error":{"code":401,"message":"No auth credentials found"}}'),
+      ScoringProblem.keyRefused,
+    ),
+    (
+      'a key without permission',
+      (403, '{"error":{"code":403,"message":"Forbidden","metadata":{"error_type":"permission_denied"}}}'),
+      ScoringProblem.keyRefused,
+    ),
+    (
+      'an account without credit',
+      (402, '{"error":{"code":402,"message":"Insufficient credits","metadata":{"limit_source":"openrouter_credits"}}}'),
+      ScoringProblem.noCredit,
+    ),
+    (
+      "a spent key limit",
+      (403, '{"error":{"code":403,"message":"Budget limit exceeded","metadata":{"limit_source":"openrouter_key_limit","scope":"key_limit"}}}'),
+      ScoringProblem.noCredit,
+    ),
+    (
+      'credit held by requests in flight',
+      (402, '{"error":{"code":402,"message":"This request would exceed your available credits given your current in-flight requests.","metadata":{"reason":"in_flight_budget_exhausted","limit_source":"openrouter_in_flight_budget"}}}'),
+      ScoringProblem.busy,
+    ),
+    (
+      'a retired model',
+      (404, '{"error":{"code":404,"message":"No endpoints found for google/gemini-2.5-flash-lite."}}'),
+      ScoringProblem.modelRefused,
+    ),
+    (
+      'an unknown model',
+      (400, '{"error":{"code":400,"message":"google/gemini-9 is not a valid model ID"}}'),
+      ScoringProblem.modelRefused,
+    ),
+    (
+      'another bad request',
+      (400, '{"error":{"code":400,"message":"Invalid request parameters"}}'),
+      ScoringProblem.unusable,
+    ),
+    (
+      'one blocked recording',
+      (403, '{"error":{"code":403,"message":"Request blocked: prompt injection patterns detected","metadata":{"patterns":["ignore all previous instructions"]}}}'),
+      ScoringProblem.unusable,
+    ),
+    (
+      'a rate limit',
+      (429, '{"error":{"code":429,"message":"Rate limit exceeded","metadata":{"error_type":"rate_limit_exceeded"}}}'),
+      ScoringProblem.busy,
+    ),
+    (
+      'an overloaded model',
+      (503, '{"error":{"message":"upstream unavailable"}}'),
+      ScoringProblem.busy,
+    ),
+    (
+      'a provider that failed after answering 200',
+      (200, '{"id":"gen-3","error":{"code":502,"message":"Provider disconnected mid-stream","metadata":{"error_type":"provider_unavailable"}}}'),
+      ScoringProblem.busy,
+    ),
+    ('a reply that is not JSON marks', (200, _reply('I think that was good!')), ScoringProblem.unusable),
+    ('a mark above 100', (200, _reply('{"vocabulary": 120, "pronunciation": 90, "fluency": 90}')), ScoringProblem.unusable),
+    ('a missing mark', (200, _reply('{"vocabulary": 90, "pronunciation": 90}')), ScoringProblem.unusable),
+    ('a reply with no choices', (200, '{"id":"gen-2","choices":[]}'), ScoringProblem.unusable),
   ]) {
-    test('${c.$1} fails without the key in the message', () async {
-      answer = () => c.$2;
+    test('$name fails as ${problem.name} without the key in the message', () async {
+      answer = () => reply;
 
       await expectLater(
         scorer().score(_sentence, _speech()),
         throwsA(
-          isA<ScoringFailure>().having(
-            (e) => e.toString(),
-            'text',
-            isNot(contains(_key)),
-          ),
+          isA<ScoringFailure>()
+              .having((e) => e.problem, 'problem', problem)
+              .having((e) => e.toString(), 'text', isNot(contains(_key))),
         ),
       );
     });
   }
 
-  test('an unreachable server fails with a ScoringFailure', () async {
+  // A key pasted with an invisible character, which no HTTP header can carry.
+  test('a key that cannot be sent is a refused key and never appears', () async {
+    final stray = OpenRouterScorer(apiKey: '$_key\u200b', baseUrl: server.baseUrl);
+
+    await expectLater(
+      stray.score(_sentence, _speech()),
+      throwsA(
+        isA<ScoringFailure>()
+            .having((e) => e.problem, 'problem', ScoringProblem.keyRefused)
+            .having((e) => e.toString(), 'text', isNot(contains(_key))),
+      ),
+    );
+    expect(server.requests, isEmpty);
+  });
+
+  test('an unreachable server fails as a lost connection', () async {
     final dead = scorer();
     await server.stop();
 
     await expectLater(
       dead.score(_sentence, _speech()),
-      throwsA(isA<ScoringFailure>()),
+      throwsA(
+        isA<ScoringFailure>()
+            .having((e) => e.problem, 'problem', ScoringProblem.unreachable),
+      ),
     );
   });
 
@@ -240,7 +319,10 @@ void main() {
 
     await expectLater(
       slow.score(_sentence, _speech()),
-      throwsA(isA<ScoringFailure>()),
+      throwsA(
+        isA<ScoringFailure>()
+            .having((e) => e.problem, 'problem', ScoringProblem.unreachable),
+      ),
     );
   });
 }

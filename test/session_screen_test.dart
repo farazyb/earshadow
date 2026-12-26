@@ -4,6 +4,7 @@
 // recording; the back gesture does not end a session.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
 
 import 'support/shell.dart';
@@ -57,6 +58,24 @@ void main() {
       );
     }
     semantics.dispose();
+  });
+
+  testWidgets('keeps showing why scoring was turned off', (tester) async {
+    final s = await _running(tester);
+    final why = scoringProblemPrompt(ScoringProblem.keyRefused);
+
+    s.session.report(
+      SessionState(
+        index: 0,
+        playing: true,
+        loops: 1,
+        phase: SessionPhase.listen,
+        scoringOff: why,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text(why), findsOneWidget);
   });
 
   testWidgets('a score stays with the sentence it marked', (tester) async {

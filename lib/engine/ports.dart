@@ -62,6 +62,33 @@ class AttemptNotHeard implements Exception {
   const AttemptNotHeard();
 }
 
+/// Why an attempt got no score.
+enum ScoringProblem {
+  keyRefused,
+  noCredit,
+  modelRefused,
+  unreachable,
+  busy,
+  unusable;
+
+  /// Whether every later attempt would fail the same way until the learner or
+  /// the app changes something.
+  bool get lasting =>
+      this == keyRefused || this == noCredit || this == modelRefused;
+}
+
+/// The score could not be had.
+class ScoringFailure implements Exception {
+  const ScoringFailure(this.problem, this.detail);
+  final ScoringProblem problem;
+
+  /// For the log, so it never holds the key or anything of the request.
+  final String detail;
+
+  @override
+  String toString() => 'ScoringFailure: ${problem.name}, $detail';
+}
+
 /// Records the learner's microphone. [stop] returns the recording as WAV
 /// bytes, or null when nothing was captured; [cancel] throws it away.
 abstract class AttemptRecorder {
@@ -75,7 +102,7 @@ abstract class AttemptRecorder {
 }
 
 /// Scores a WAV recording of the learner against the sentence they shadowed.
-/// Throws [AttemptNotHeard] for a silent recording and any other error when
+/// Throws [AttemptNotHeard] for a silent recording and [ScoringFailure] when
 /// the score could not be had.
 abstract class AttemptScorer {
   Future<AttemptScore> score(Sentence sentence, List<int> wav);

@@ -79,15 +79,19 @@ class FakeRecorder implements AttemptRecorder {
 /// Answers each attempt from a script of outcomes: an [AttemptScore], or an
 /// exception to throw. Repeats the last outcome when the script runs out.
 class ScriptedScorer implements AttemptScorer {
-  ScriptedScorer(this.outcomes);
+  ScriptedScorer(this.outcomes, {this.delay = Duration.zero});
 
   final List<Object> outcomes;
+
+  /// How long the answer takes, as over a slow link.
+  final Duration delay;
   final scored = <String>[];
 
   @override
   Future<AttemptScore> score(Sentence sentence, List<int> wav) async {
     scored.add(sentence.id);
     final next = outcomes.length > 1 ? outcomes.removeAt(0) : outcomes.first;
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (next is AttemptScore) return next;
     throw next;
   }
