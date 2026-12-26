@@ -3,11 +3,61 @@ import 'dart:async';
 import '../pack/pack.dart';
 import 'ports.dart';
 
+/// What the session is doing, for the screen. [meaning] and [youSaid] belong
+/// to steps the engine does not run yet.
+enum SessionPhase { meaning, listen, yourTurn, checking, score, youSaid, paused }
+
+/// The marks of the attempt just scored.
+class AttemptResult {
+  const AttemptResult({
+    required this.index,
+    required this.score,
+    required this.passed,
+    this.unclearWord,
+  });
+
+  /// The sentence that was scored, which after a pass is no longer the current
+  /// one.
+  final int index;
+  final int score;
+  final bool passed;
+  final String? unclearWord;
+}
+
+/// What a session added up to, for the result screen and its spoken summary.
+class SessionSummary {
+  const SessionSummary({
+    required this.scored,
+    required this.passed,
+    required this.practised,
+    required this.skipped,
+    this.hardestWord,
+  });
+
+  /// Whether attempts were marked, which decides if [passed] means anything.
+  final bool scored;
+
+  /// Sentences passed in this session.
+  final int passed;
+
+  /// Sentences heard to the end at least once in this session.
+  final int practised;
+
+  /// Sentences skipped in this session and not passed since.
+  final int skipped;
+
+  /// The word most often named unclear, the latest of equals.
+  final String? hardestWord;
+}
+
 class SessionState {
   const SessionState({
     required this.index,
     required this.playing,
     required this.loops,
+    this.phase = SessionPhase.paused,
+    this.result,
+    this.finished = false,
   });
 
   final int index;
@@ -15,6 +65,14 @@ class SessionState {
 
   /// Completed plays of the current sentence since it was entered.
   final int loops;
+
+  final SessionPhase phase;
+
+  /// Set while [phase] is [SessionPhase.score].
+  final AttemptResult? result;
+
+  /// The last sentence of the pack was passed, so nothing is left to play.
+  final bool finished;
 }
 
 /// Spoken after the first stop. The wake word and "stop" are kept apart: the
@@ -73,6 +131,14 @@ class SessionEngine {
   /// The latest overall score of each sentence scored in this session.
   final _scores = <String, int>{};
   bool _playing = false;
+  SessionPhase _phase = SessionPhase.listen;
+  AttemptResult? _result;
+  bool _finished = false;
+  String? _note;
+  final _heard = <int>{};
+  final _passedNow = <String>{};
+  final _skippedNow = <String>{};
+  final _unclear = <String>[];
   Map<String, Mastery> _mastery = {};
 
   /// False once the microphone proved unusable, so the session carries on as
@@ -95,8 +161,40 @@ class SessionEngine {
   bool get playing => _playing;
   bool _stopAsked = false;
   Sentence get current => pack.sentences[_index];
-  SessionState get state =>
-      SessionState(index: _index, playing: _playing, loops: _loops);
+  SessionState get state {
+    final phase = _playing ? _phase : SessionPhase.paused;
+    return SessionState(
+      index: _index,
+      playing: _playing,
+      loops: _loops,
+      phase: phase,
+      result: phase == SessionPhase.score ? _result : null,
+      finished: _finished,
+    );
+  }
+
+  SessionSummary get summary {
+    String? hardest;
+    var most = 0;
+    for (final word in _unclear) {
+      final n = _unclear.where((w) => w == word).length;
+      if (n >= most) {
+        most = n;
+        hardest = word;
+      }
+    }
+    return SessionSummary(
+      scored: _scoringOn,
+      passed: _passedNow.length,
+      practised: _heard.length,
+      skipped: _skippedNow.difference(_passedNow).length,
+      hardestWord: hardest,
+    );
+  }
+
+  /// Says [text] before the next play, so it cuts off no cue and cannot be
+  /// recorded as part of an attempt.
+  void announce(String text) => _note = text;
 
   /// Resumes at the saved sentence and starts looping it.
   Future<void> start() async {
@@ -138,6 +236,7 @@ class SessionEngine {
         }
         return;
       }
+      _skippedNow.add(current.id);
       await _remember(current, Mastery.skipped);
       _log('skip index=$_index');
     }
@@ -162,6 +261,7 @@ class SessionEngine {
       _begin(command, 'Last sentence.');
       return;
     }
+    _skippedNow.add(current.id);
     if (_locked) await _remember(current, Mastery.skipped);
     _log('skip index=$_index');
     const lead = 'Skipped. ';
@@ -264,16 +364,26 @@ class SessionEngine {
 
   /// A move takes effect even when a later command has arrived, so every press
   /// of next counts; only the playing is left to the later command.
-  Future<void> _move(int command, int to, String why, [String lead = '']) async {
+  Future<void> _move(
+    int command,
+    int to,
+    String why, [
+    String lead = '',
+    AttemptResult? result,
+  ]) async {
     _index = to;
     _loops = 0;
     await store.saveIndex(pack.id, _index);
     _log('$why index=$_index');
-    _begin(command, '${lead}Sentence ${_index + 1}.');
+    _begin(command, '${lead}Sentence ${_index + 1}.', result);
   }
 
   /// Goes back to the first skipped sentence; false when none is left.
-  Future<bool> _revisit(int command, [String lead = '']) async {
+  Future<bool> _revisit(
+    int command, [
+    String lead = '',
+    AttemptResult? result,
+  ]) async {
     final skipped = [
       for (var i = 0; i < pack.sentences.length; i++)
         if (_mastery[pack.sentences[i].id] == Mastery.skipped) i,
@@ -285,6 +395,7 @@ class SessionEngine {
       skipped.first,
       'revisit',
       '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
+      result,
     );
     return true;
   }
@@ -323,7 +434,7 @@ class SessionEngine {
 
   /// Starts looping, unless another command has arrived since [command]: a
   /// pause that came during a wait must stay in force.
-  bool _begin(int command, String? cue) {
+  bool _begin(int command, String? cue, [AttemptResult? result]) {
     if (_stopped || command != _generation) {
       _emit();
       return false;
@@ -332,6 +443,9 @@ class SessionEngine {
     _skipPending = false;
     _stopAsked = false;
     _playing = true;
+    _finished = false;
+    _result = result;
+    _phase = result == null ? SessionPhase.listen : SessionPhase.score;
     _emit();
     unawaited(_run(generation, cue));
     return true;
@@ -345,6 +459,13 @@ class SessionEngine {
       if (live()) _log('cue spoken "$cue"');
     }
     while (live()) {
+      final note = _note;
+      if (note != null) {
+        _note = null;
+        await speaker.speak(note);
+        if (!live()) return;
+      }
+      _setPhase(SessionPhase.listen);
       final sentence = current;
       final completed = await player.play(pack, sentence);
       if (!live()) return;
@@ -360,6 +481,7 @@ class SessionEngine {
       }
       _loops++;
       _totalLoops++;
+      _heard.add(_index);
       _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
       final window = Duration(milliseconds: sentence.durationMs) + shadowGap;
@@ -370,6 +492,7 @@ class SessionEngine {
           return;
         }
       } else {
+        _setPhase(SessionPhase.yourTurn);
         await Future<void>.delayed(window);
       }
     }
@@ -430,6 +553,8 @@ class SessionEngine {
       await _releaseMic();
       if (!live()) return true;
       await speaker.speak('The microphone is not available. Scoring is off.');
+      if (!live()) return true;
+      _setPhase(SessionPhase.yourTurn);
       await Future<void>.delayed(window);
       return !live();
     }
@@ -440,8 +565,10 @@ class SessionEngine {
       return true;
     }
     _log('attempt recording index=$_index');
+    _setPhase(SessionPhase.yourTurn);
     final spoke = await _listen(s.recorder.voice, window, cap);
     if (!live()) return true;
+    _setPhase(SessionPhase.checking);
     AttemptScore score;
     try {
       final wav = await s.recorder.stop();
@@ -451,11 +578,17 @@ class SessionEngine {
       score = await s.scorer.score(sentence, wav);
     } on AttemptNotHeard {
       _log('attempt not heard index=$_index');
-      if (live()) await speaker.speak('I did not hear you. Try again.');
+      if (live()) {
+        _setPhase(SessionPhase.listen);
+        await speaker.speak('I did not hear you. Try again.');
+      }
       return !live();
     } on Object catch (e) {
       _log('score failed: ${e.runtimeType}');
-      if (live()) await speaker.speak('Could not score that attempt.');
+      if (live()) {
+        _setPhase(SessionPhase.listen);
+        await speaker.speak('Could not score that attempt.');
+      }
       return !live();
     }
     if (!live()) return true;
@@ -463,8 +596,18 @@ class SessionEngine {
     _scores[sentence.id] = overall;
     _log('scored index=$_index overall=$overall v=${score.vocabulary} '
         'p=${score.pronunciation} f=${score.fluency}');
-    if (overall < s.passScore) {
+    final passed = overall >= s.passScore;
+    final result = AttemptResult(
+      index: _index,
+      score: overall,
+      passed: passed,
+      unclearWord: passed ? null : score.weakestWord,
+    );
+    _result = result;
+    _setPhase(SessionPhase.score);
+    if (!passed) {
       final word = score.weakestWord;
+      if (word != null) _unclear.add(word);
       await speaker.speak(
         'Score $overall. '
         '${word != null ? 'The word $word was unclear.' : 'Work on ${score.weakest}.'}'
@@ -472,19 +615,21 @@ class SessionEngine {
       );
       return !live();
     }
+    _passedNow.add(sentence.id);
     await _remember(sentence, Mastery.mastered);
     if (!live()) return true;
     final lead = 'Score $overall. Passed. ';
     final ahead = _firstUnmasteredAfter(_index);
     if (ahead != null) {
-      await _move(generation, ahead, 'passed', lead);
+      await _move(generation, ahead, 'passed', lead, result);
       return true;
     }
     // The end of the pack: go back for the sentences that were skipped.
-    if (await _revisit(generation, lead)) return true;
+    if (await _revisit(generation, lead, result)) return true;
     _log('pack finished index=$_index');
     final finished = ++_generation;
     _playing = false;
+    _finished = true;
     _emit();
     await _releaseMic();
     if (finished == _generation) {
@@ -498,6 +643,12 @@ class SessionEngine {
       if (_mastery[pack.sentences[i].id] != Mastery.mastered) return i;
     }
     return null;
+  }
+
+  void _setPhase(SessionPhase phase) {
+    if (_phase == phase) return;
+    _phase = phase;
+    _emit();
   }
 
   void _emit() {

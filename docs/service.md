@@ -57,7 +57,7 @@ Fetching YouTube audio breaks YouTube's terms. This is for the owner's own phone
 
 ## Phone
 
-Share an audio or video file, or a YouTube video from the YouTube app (Share, then this app), to the app, or open Library and server, set the server address and token, and choose a recording. The app speaks each step, downloads the finished pack into its packs folder and lists it on the setup screen. "Read the library aloud" speaks the numbered list; "Download finished packs" fetches packs that finished while the app was closed.
+Share an audio or video file, or a YouTube video from the YouTube app (Share, then this app), to the app, or set the server address and token under Settings, Server, then open Packs, Get more recordings and choose one. The app speaks each step, downloads the finished pack into its packs folder and lists it under Packs. "Read the library aloud" speaks the numbered list; "Download finished packs" fetches packs that finished while the app was closed.
 
 A build can preset the server with `flutter build apk --dart-define=SERVICE_URL=http://<address>:8765 --dart-define=SERVICE_TOKEN=<token>`; the emulator reaches the host at `http://10.0.2.2:8765`.
 

@@ -2,139 +2,93 @@
 // resumes a session", and voice control that is off must be said, not silent.
 // A shortcut used before the packs have loaded still starts a session once
 // they have; used while a session runs it resumes that session instead of
-// starting another.
+// starting another. As any Start, it goes through Get ready.
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:screenless_shadowing/pack/pack.dart';
-import 'package:screenless_shadowing/ui/setup_screen.dart';
 
-import 'support/fakes.dart';
-
-class _Screen {
-  _Screen({
-    this.resumes,
-    this.voiceProblem,
-    this.packsLoaded,
-    this.startGate,
-  });
-
-  /// Holds start back until completed, as audio setup does.
-  final Completer<void>? startGate;
-
-  /// Holds loadPacks back until completed, as a cold start does.
-  final Completer<void>? packsLoaded;
-
-  final Future<bool> Function()? resumes;
-  final String? voiceProblem;
-  final started = <Pack>[];
-  late void Function() shortcut;
-
-  Widget build() => MaterialApp(
-    home: SetupScreen(
-      loadPacks: () async {
-        await packsLoaded?.future;
-        return [threeSentencePack()];
-      },
-      start: (p) async {
-        started.add(p);
-        await startGate?.future;
-        return voiceProblem;
-      },
-      stop: () async {},
-      lastPackId: () async => null,
-      resume: resumes,
-      listenForShortcut: (onStart) => shortcut = onStart,
-    ),
-  );
-}
+import 'support/shell.dart';
 
 void main() {
   testWidgets(
     'a shortcut that arrives before the packs load starts a session',
     (tester) async {
       final loaded = Completer<void>();
-      final s = _Screen(packsLoaded: loaded);
-      await tester.pumpWidget(s.build());
-      s.shortcut();
+      final s = Shell(packsLoaded: loaded);
+      await s.pump(tester, settle: false);
+      s.shortcut!();
       await tester.pump();
-      expect(s.started, isEmpty);
+      expect(s.session.started, isEmpty);
 
       loaded.complete();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Get ready'), findsOneWidget);
+      await countDown(tester);
 
-      expect(s.started.map((p) => p.id), ['three']);
+      expect(s.session.started.map((p) => p.id), ['three']);
     },
   );
 
   testWidgets('a shortcut repeated while the session is still starting starts '
       'it once', (tester) async {
     final gate = Completer<void>();
-    final s = _Screen(startGate: gate);
-    await tester.pumpWidget(s.build());
-    await tester.pumpAndSettle();
+    final s = Shell()..session.startGate = gate;
+    await s.pump(tester);
 
-    s.shortcut();
+    s.shortcut!();
     await tester.pump();
-    s.shortcut();
+    s.shortcut!();
+    await countDown(tester);
+    s.shortcut!();
     await tester.pump();
     gate.complete();
     await tester.pumpAndSettle();
 
-    expect(s.started.length, 1);
+    expect(s.session.started.length, 1);
   });
 
   testWidgets('a shortcut while a session runs resumes it, not restarts it', (
     tester,
   ) async {
-    var resumed = 0;
-    final s = _Screen(
-      resumes: () async {
-        resumed++;
-        return true;
-      },
-    );
-    await tester.pumpWidget(s.build());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start session'));
+    final s = Shell();
+    await s.pump(tester);
+    s.shortcut!();
+    await countDown(tester);
+
+    s.shortcut!();
     await tester.pumpAndSettle();
 
-    s.shortcut();
-    await tester.pumpAndSettle();
-
-    expect(s.started.length, 1);
-    expect(resumed, 1);
+    expect(s.session.started.length, 1);
+    expect(s.session.calls, ['resume']);
   });
 
   testWidgets('a session that voice stopped starts afresh from the shortcut', (
     tester,
   ) async {
-    final s = _Screen(resumes: () async => false);
-    await tester.pumpWidget(s.build());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start session'));
-    await tester.pumpAndSettle();
-
-    s.shortcut();
+    final s = Shell();
+    await s.pump(tester);
+    s.shortcut!();
+    await countDown(tester);
+    s.session.end();
     await tester.pumpAndSettle();
 
-    expect(s.started.length, 2);
+    s.shortcut!();
+    await countDown(tester);
+
+    expect(s.session.started.length, 2);
   });
 
   testWidgets('shows why voice commands are off', (tester) async {
-    final s = _Screen(
-      voiceProblem:
+    final s = Shell()
+      ..session.voiceProblem =
           'Voice commands are off: Microphone permission was '
-          'refused. The earbud button still works.',
-    );
-    await tester.pumpWidget(s.build());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start session'));
-    await tester.pumpAndSettle();
+          'refused. The earbud button still works.';
+    await s.pump(tester);
+    s.shortcut!();
+    await countDown(tester);
 
     expect(find.textContaining('Voice commands are off'), findsOneWidget);
-    expect(find.textContaining('You can turn the screen off'), findsOneWidget);
     expect(
       find.textContaining('Microphone permission was refused'),
       findsOneWidget,

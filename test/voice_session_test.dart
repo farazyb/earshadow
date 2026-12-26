@@ -5,6 +5,8 @@
 // session playing without voice control. The app closes after a spoken stop
 // because audio_service keeps its microphone-type foreground service until the
 // activity is gone (seen on the emulator).
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:screenless_shadowing/audio/session_handler.dart';
@@ -61,6 +63,50 @@ void main() {
     expect(listener.listening, isFalse);
     expect(handler.hasSession, isFalse);
     expect(appClosed, isTrue);
+  });
+
+  test('a spoken stop waits for the farewell, and a new session keeps the app',
+      () async {
+    var appClosed = false;
+    var farewells = 0;
+    final handler = SessionHandler(closeApp: () async => appClosed = true);
+    handler.onSpokenStop = () async {
+      farewells++;
+      await handler.detach();
+      return false;
+    };
+    final engine = _engine();
+    final listener = FakeListener();
+    await handler.attach(engine);
+    await engine.start();
+    await handler.listenTo(listener);
+
+    listener.say(VoiceCommand.stop);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    listener.say(VoiceCommand.stop);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(farewells, 1);
+    expect(handler.hasSession, isFalse);
+    expect(appClosed, isFalse);
+  });
+
+  // Stop is on the screen while the voice model is still loading.
+  test('a session stopped while voice control starts releases the microphone',
+      () async {
+    final handler = SessionHandler();
+    final engine = _engine();
+    await handler.attach(engine);
+    await engine.start();
+    final gate = Completer<void>();
+    final listener = FakeListener(startGate: gate);
+
+    final listening = handler.listenTo(listener);
+    await handler.stop();
+    gate.complete();
+    await listening;
+
+    expect(listener.listening, isFalse);
   });
 
   test('a microphone that cannot open leaves the session playing and says why',

@@ -26,9 +26,9 @@ Mastery lives in the app's preferences per pack (`mastery.mastered.<pack>` and `
 
 ## Setup
 
-Open Scoring settings on the setup screen, paste the OpenRouter key, set the pass mark if 70 does not suit and leave the switch on. Scoring starts with the next session. An attempt is recorded until the learner has been quiet for one second after speaking, and at most twice the clip's length; a learner who says nothing by the clip's length plus 0.8 seconds is told they were not heard. The level that counts as speech (-35 dBFS) is untuned, since no spoken trial has run on a phone.
+In Settings, keep How you practise on Scored, enter the OpenRouter key and set the pass mark if 70 does not suit. Scoring starts with the next session; without a key, or on Just repeat, the sentence loops. An attempt is recorded until the learner has been quiet for one second after speaking, and at most twice the clip's length; a learner who says nothing by the clip's length plus 0.8 seconds is told they were not heard. The level that counts as speech (-35 dBFS) is untuned, since no spoken trial has run on a phone.
 
-A debug build can take the key without anyone typing it: `OPENROUTER_API_KEY=... tool/import_key.sh` (with the phone on USB) leaves it in the app's private folder, and the app moves it into secure storage and deletes the file when a session starts or Scoring settings opens. Release builds never look for the file. "Record with the phone microphone" records with the phone's own microphone and keeps the earbuds out of call mode; the default uses whichever microphone Android picks, which is the earbuds' when they are connected.
+A debug build can take the key without anyone typing it: `OPENROUTER_API_KEY=... tool/import_key.sh` (with the phone on USB) leaves it in the app's private folder, and the app moves it into secure storage and deletes the file when the app opens or a session starts. Release builds never look for the file. "Record with the phone microphone", in Settings, records with the phone's own microphone and keeps the earbuds out of call mode; the default uses whichever microphone Android picks, which is the earbuds' when they are connected.
 
 Without signal an attempt is spoken as not scored and the sentence stays locked; the learner can skip it. Word matching on the phone is not built.
 

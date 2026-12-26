@@ -3,8 +3,8 @@
 #
 #   tool/screen_off_session.sh [minutes] [evidence-dir]
 #
-# Installs the debug APK, starts a session from the setup screen, turns the
-# screen off, sends earbud presses (1 = repeat, 2 = next, 3 = back), lets the
+# Installs the debug APK, finishes the welcome, starts a session from Today,
+# turns the screen off, sends earbud presses (1 = repeat, 2 = next, 3 = back), lets the
 # session run for the given minutes (default 10), then checks that the screen
 # stayed off, the foreground service and media session are alive and the
 # session kept looping. Exits non-zero on any failed check.
@@ -43,7 +43,7 @@ adb shell pm clear "$PKG" >/dev/null
 # The foreground service declares the microphone type, so the app needs the
 # microphone permission before any session; a cleared app has none. Granted up
 # front, as is the notification permission, so no system dialog sits over the
-# setup screen.
+# app.
 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 SCORING="${SCORING:-0}"
@@ -95,13 +95,21 @@ wait_for_text() {
 }
 
 # PACK_FROM_SERVER=<title>: download that pack from the processing service
-# through the library screen and practise it instead of the bundled sample.
+# through Packs, Get more recordings, and practise it instead of the bundled
+# sample.
 # The service must be running and the APK built with its address and token.
+# A cleared app opens on the welcome, whose microphone step is already done.
+tap_label "Finish" || fail "welcome never showed an enabled Finish button"
+pass "the welcome finished without a key"
+
+START_LABEL="Start practice"
 if [ -n "${PACK_FROM_SERVER:-}" ]; then
+  # A tab's spoken label also says its place in the bar.
+  tap_label "Packs" contains || fail "no Packs destination"
   # A tap right after the first frame can land before the app handles input,
   # so open the library again if its screen does not appear.
   for _ in 1 2 3; do
-    tap_label "Library and server" || fail "no Library and server button"
+    tap_label "Get more recordings" || fail "no Get more recordings button"
     wait_for_text 'Download finished packs' 15 && break
   done
   tap_label "Download finished packs" || fail "no Download finished packs button"
@@ -109,14 +117,15 @@ if [ -n "${PACK_FROM_SERVER:-}" ]; then
     || fail "the library screen never reported the download finishing"
   adb shell input keyevent KEYCODE_BACK
   tap_label "$PACK_FROM_SERVER" contains || fail "downloaded pack '$PACK_FROM_SERVER' is not in the list"
-  pass "pack '$PACK_FROM_SERVER' downloaded from the service and selected"
+  START_LABEL="Practise this pack"
+  pass "pack '$PACK_FROM_SERVER' downloaded from the service and opened"
 fi
 
 # A tap right after the first frame can land before the app handles input,
 # so tap again if no session starts within 20 s.
 started=0
 for attempt in 1 2 3; do
-  tap_label "Start session" || fail "setup screen never showed an enabled Start session button"
+  tap_label "$START_LABEL" || fail "never showed an enabled $START_LABEL button"
   for _ in $(seq 1 10); do
     [ "$(count 'start pack=')" -ge 1 ] && { started=1; break; }
     sleep 2
@@ -124,7 +133,7 @@ for attempt in 1 2 3; do
   [ "$started" = 1 ] && break
 done
 [ "$started" = 1 ] || fail "session did not start"
-pass "setup screen offers a labelled Start session button and it starts a session"
+pass "a labelled $START_LABEL button starts a session after Get ready"
 pass "session started: $(session_log | grep 'start pack=' | head -1)"
 adb exec-out screencap -p > "$OUT/session-running.png"
 
@@ -227,7 +236,7 @@ adb logcat -c
 adb shell am start -n "$PKG/.MainActivity" >/dev/null
 resumed=0
 for attempt in 1 2 3; do
-  tap_label "Start session" || fail "no Start session button after restart"
+  tap_label "Start practice" || fail "no Start practice button after restart"
   for _ in $(seq 1 10); do
     session_log | grep -q "start pack=.*index=$SAVED resumed=true" && { resumed=1; break; }
     sleep 2

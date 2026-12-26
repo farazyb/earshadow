@@ -5,7 +5,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:quick_actions/quick_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'audio/adapters.dart';
+import 'app.dart';
+import 'audio/device.dart';
 import 'audio/session_launcher.dart';
 import 'pack/pack_repository.dart';
 import 'scoring/scoring_settings.dart';
@@ -13,137 +14,110 @@ import 'service/service_client.dart';
 import 'service/service_controller.dart';
 import 'service/service_settings.dart';
 import 'service/share_receiver.dart';
+import 'ui/app_services.dart';
 import 'ui/library_screen.dart';
-import 'ui/scoring_screen.dart';
-import 'ui/setup_screen.dart';
+import 'ui/server_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ShadowingApp());
-}
+  final prefs = await SharedPreferences.getInstance();
+  final navigator = GlobalKey<NavigatorState>();
+  final launcher = SessionLauncher.instance;
+  final speaker = launcher.speaker;
+  final settings = ServiceSettings(prefs);
+  final status = ValueNotifier<String>('');
+  final packsChanged = ValueNotifier<int>(0);
+  final device = Device();
 
-class ShadowingApp extends StatefulWidget {
-  const ShadowingApp({super.key});
-
-  @override
-  State<ShadowingApp> createState() => _ShadowingAppState();
-}
-
-class _ShadowingAppState extends State<ShadowingApp> {
-  final _navigator = GlobalKey<NavigatorState>();
-  final _speaker = SessionLauncher.instance.speaker;
-  final _status = ValueNotifier<String>('');
-  final _packsChanged = ValueNotifier<int>(0);
-  ServiceSettings? _settings;
-
-  @override
-  void initState() {
-    super.initState();
-    SharedPreferences.getInstance().then((prefs) {
-      _settings = ServiceSettings(prefs);
-      ShareReceiver().listen(_onShared, onText: _onSharedText, onFailed: () {
-        _status.value = 'Could not read the shared file.';
-        _speaker.speak('Could not read the shared file.');
-      });
-    });
-  }
-
-  Future<Directory> _packsRoot() async {
+  Future<Directory> packsRoot() async {
     final base = await getExternalStorageDirectory();
     return Directory('${base!.path}/packs').create(recursive: true);
   }
 
-  /// A controller for the settings as saved now.
-  ServiceController _controller() {
-    final settings = _settings!;
-    // Not closed: an earlier action may still be polling its own client.
-    return ServiceController(
-      client: ServiceClient(settings.url, settings.token),
-      speaker: _speaker,
-      packsRoot: _packsRoot,
-      status: _status,
-      onPackInstalled: () => _packsChanged.value++,
+  // A controller for the settings as saved now. Not closed: an earlier action
+  // may still be polling its own client.
+  ServiceController controller() => ServiceController(
+        client: ServiceClient(settings.url, settings.token),
+        speaker: speaker,
+        packsRoot: packsRoot,
+        status: status,
+        onPackInstalled: () => packsChanged.value++,
+      );
+
+  Future<void> open(WidgetBuilder builder) async {
+    await navigator.currentState?.push(
+      MaterialPageRoute<void>(builder: builder),
     );
   }
 
-  Future<void> _onShared(File file) async {
-    final settings = _settings!;
-    if (!settings.isConfigured) {
-      _status.value = 'Set the server address and token first.';
-      _speaker.speak('Set the server address and token first, then share again.');
-      _openLibrary();
-      return;
-    }
-    await _controller().processSharedFile(file);
-  }
-
-  Future<void> _onSharedText(String text) async {
-    if (!_settings!.isConfigured) {
-      _status.value = 'Set the server address and token first.';
-      _speaker.speak('Set the server address and token first, then share again.');
-      _openLibrary();
-      return;
-    }
-    await _controller().processSharedText(text);
-  }
-
-  void _openLibrary() {
-    _navigator.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => LibraryScreen(
-        controller: _controller,
-        status: _status,
-        initialUrl: _settings!.url,
-        initialToken: _settings!.token,
-        saveSettings: _settings!.save,
-      ),
-    ));
-  }
-
-  Future<void> _openScoring() async {
-    final settings = await ScoringSettings.load(
-      await SharedPreferences.getInstance(),
-      SecureKeyStore(),
-      importFile: await ScoringSettings.debugKeyImportFile(),
-    );
-    _navigator.currentState?.push(MaterialPageRoute<void>(
-      builder: (_) => ScoringScreen(
-        initialKey: settings.key,
-        initialEnabled: settings.enabled,
-        initialPassScore: settings.passScore,
-        initialPhoneMic: settings.phoneMic,
-        save: (key, enabled, passScore, phoneMic) => settings.save(
-          key: key,
-          enabled: enabled,
-          passScore: passScore,
-          phoneMic: phoneMic,
+  Future<void> openServer() => open(
+        (_) => ServerScreen(
+          initialUrl: settings.url,
+          initialToken: settings.token,
+          save: settings.save,
         ),
-      ),
-    ));
+      );
+
+  void openLibrary() => open(
+        (_) => LibraryScreen(
+          controller: controller,
+          status: status,
+          onServer: openServer,
+        ),
+      );
+
+  /// Whether a share can go to the server; says so when it cannot.
+  bool canShare() {
+    if (settings.isConfigured) return true;
+    status.value = 'Set the server address and token first.';
+    speaker.speak('Set the server address and token first, then share again.');
+    openServer();
+    return false;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: _navigator,
-      title: 'Screenless shadowing',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-      ),
-      home: SetupScreen(
+  // After the first frame: a share that started the app may need the
+  // navigator, to ask for the server.
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => ShareReceiver().listen(
+      (file) async {
+        if (canShare()) await controller().processSharedFile(file);
+      },
+      onText: (text) async {
+        if (canShare()) await controller().processSharedText(text);
+      },
+      onFailed: () {
+        status.value = 'Could not read the shared file.';
+        speaker.speak('Could not read the shared file.');
+      },
+    ),
+  );
+
+  runApp(
+    EarshadowApp(
+      navigatorKey: navigator,
+      services: AppServices(
+        prefs: prefs,
         loadPacks: PackRepository().list,
-        start: SessionLauncher.instance.start,
-        stop: SessionLauncher.instance.stop,
-        resume: SessionLauncher.instance.resume,
+        session: launcher,
+        speaker: speaker,
+        loadScoring: () async => ScoringSettings.load(
+          prefs,
+          SecureKeyStore(),
+          importFile: await ScoringSettings.debugKeyImportFile(),
+        ),
+        preview: launcher.preview,
+        stopPreview: launcher.stopPreview,
+        microphone: launcher.microphone,
+        earbudsConnected: device.earbudsConnected,
+        moveToBack: device.moveToBack,
+        openLibrary: openLibrary,
+        openServer: openServer,
+        packsChanged: packsChanged,
+        serviceStatus: status,
         listenForShortcut: (onStart) => const QuickActions().initialize((type) {
           if (type == 'start_session') onStart();
         }),
-        lastPackId: () async =>
-            PrefsProgressStore(await SharedPreferences.getInstance())
-                .loadLastPackId(),
-        openLibrary: _openLibrary,
-        openScoring: _openScoring,
-        packsChanged: _packsChanged,
       ),
-    );
-  }
+    ),
+  );
 }

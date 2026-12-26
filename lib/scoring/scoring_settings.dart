@@ -122,19 +122,19 @@ class ScoringSettings {
   String? get baseUrl => _presetUrl.isEmpty ? null : _presetUrl;
   String? get model => _presetModel.isEmpty ? null : _presetModel;
 
-  Future<void> save({
-    required String key,
-    required bool enabled,
-    required int passScore,
-    required bool phoneMic,
-  }) async {
+  /// Throws when the phone cannot store the key, leaving the old one in use.
+  Future<void> setKey(String key) async {
+    await _keys.write(key.trim());
     _key = key.trim();
-    await _keys.write(_key);
-    await _prefs.setBool(_enabled, enabled);
-    await _prefs.setInt(
-      _passScore,
-      passScore.clamp(minPassScore, maxPassScore),
-    );
-    await _prefs.setBool(_phoneMic, phoneMic);
   }
+
+  Future<void> setEnabled(bool enabled) => _prefs.setBool(_enabled, enabled);
+
+  Future<void> setPassScore(int passScore) => _prefs.setInt(
+        _passScore,
+        passScore.clamp(minPassScore, maxPassScore),
+      );
+
+  Future<void> setPhoneMic(bool phoneMic) =>
+      _prefs.setBool(_phoneMic, phoneMic);
 }

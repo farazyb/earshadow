@@ -33,6 +33,7 @@ class SessionHandler extends BaseAudioHandler {
   Future<void> attach(SessionEngine next) async {
     await _detach();
     _engine = next;
+    _published = null;
     _subscription = next.states.listen(_publish);
     _publish(next.state);
   }
@@ -43,6 +44,7 @@ class SessionHandler extends BaseAudioHandler {
   /// cannot start leaves the session running without voice control and the
   /// reason is returned, so the setup screen can show it.
   Future<String?> listenTo(CommandListener listener) async {
+    final engine = _engine;
     unawaited(_voice?.cancel());
     await _listener?.stop();
     _listener = null;
@@ -53,23 +55,32 @@ class SessionHandler extends BaseAudioHandler {
       await listener.stop();
       return 'Voice commands are off: ${e is StateError ? e.message : e}. The earbud button still works.';
     }
+    // The session may have been stopped while the model was loading; the
+    // microphone must not stay open for it.
+    if (!identical(engine, _engine)) {
+      await listener.stop();
+      return null;
+    }
     _listener = listener;
     _voice = listener.commands.listen(_onVoice);
     return null;
   }
 
+  /// Ends the engine first, so sound stops at once, then the microphone.
   Future<void> _detach() async {
     // Not awaited: a spoken stop arrives here from inside this very
     // subscription's event, and a cancel made from within the event completes
     // only after the event handler returns, which would wait on itself.
     unawaited(_voice?.cancel());
     _voice = null;
-    await _listener?.stop();
-    _listener = null;
     await _subscription?.cancel();
     _subscription = null;
-    await _engine?.stop();
+    final engine = _engine;
     _engine = null;
+    await engine?.stop();
+    final listener = _listener;
+    _listener = null;
+    await listener?.stop();
   }
 
   void _onVoice(VoiceCommand command) {
@@ -78,14 +89,24 @@ class SessionHandler extends BaseAudioHandler {
     unawaited(applyVoiceCommand(e, command, stop: _stopAndClose));
   }
 
+  /// Called when a spoken stop ends the session, in place of [stop] alone.
+  /// Completes once the farewell has been said, with false when a new session
+  /// started meanwhile and the app must stay.
+  Future<bool> Function()? onSpokenStop;
+
   // audio_service keeps its foreground service, with the microphone type and
   // a notification, for as long as the activity is alive, because the activity
   // holds the service bound. Closing the app is what ends the service after
   // a spoken stop, when nobody is looking at the screen to tap Stop.
   Future<void> _stopAndClose() async {
+    final farewell = onSpokenStop;
+    if (farewell != null && !await farewell()) return;
     await stop();
     await _closeApp();
   }
+
+  /// Ends the session and leaves the service up, so the farewell can be said.
+  Future<void> detach() => _detach();
 
   void _onPress(PressCommand command) {
     if (_engine == null) return;
@@ -99,7 +120,13 @@ class SessionHandler extends BaseAudioHandler {
     }
   }
 
+  /// The system is only told what it shows; a change of phase is not news to
+  /// it.
+  (int, bool)? _published;
+
   void _publish(SessionState s) {
+    if (_published == (s.index, s.playing)) return;
+    _published = (s.index, s.playing);
     final sentence = engine.pack.sentences[s.index];
     mediaItem.add(
       MediaItem(

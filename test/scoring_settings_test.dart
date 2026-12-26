@@ -1,5 +1,5 @@
-// Intent: the scoring switch, OpenRouter key, pass mark and microphone choice
-// on the phone, labelled for TalkBack (AGENTS.md), with the key kept apart from
+// Intent: the practice mode, OpenRouter key, pass mark and microphone choice
+// in Settings, labelled for TalkBack (AGENTS.md), with the key kept apart from
 // the other settings; plus the stored mastery that the gate reads back after the
 // app restarts.
 import 'dart:io';
@@ -10,108 +10,90 @@ import 'package:material_ui/material_ui.dart';
 import 'package:screenless_shadowing/audio/adapters.dart';
 import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/scoring/scoring_settings.dart';
-import 'package:screenless_shadowing/ui/scoring_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _MemoryKeys implements KeyStore {
-  String? value;
+import 'support/shell.dart';
 
-  @override
-  Future<String?> read() async => value;
-
-  @override
-  Future<void> write(String key) async => value = key;
+/// Opens Settings on the whole app, with [keys] as the phone's key store.
+Future<Shell> _settings(WidgetTester tester, KeyStore keys) async {
+  final s = Shell(keys: keys);
+  await s.pump(tester);
+  await tester.tap(find.text('Settings'));
+  await tester.pumpAndSettle();
+  return s;
 }
 
-class _BrokenKeys implements KeyStore {
-  @override
-  Future<String?> read() => throw StateError('Keystore unavailable');
-
-  @override
-  Future<void> write(String key) => throw StateError('Keystore unavailable');
+Future<void> _enter(WidgetTester tester, String row, String value) async {
+  await tester.tap(find.text(row));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), value);
+  await tester.tap(find.text('Save'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('saves the settings, refuses a bad pass mark or a missing key',
-      (tester) async {
+  testWidgets('saves the settings and refuses a bad pass mark', (tester) async {
     final semantics = tester.ensureSemantics();
-    final saved = <(String, bool, int, bool)>[];
-    await tester.pumpWidget(MaterialApp(
-      home: ScoringScreen(
-        initialKey: '',
-        initialEnabled: true,
-        initialPassScore: 70,
-        initialPhoneMic: false,
-        save: (key, enabled, pass, mic) async =>
-            saved.add((key, enabled, pass, mic)),
-      ),
-    ));
+    final keys = MemoryKeys();
+    final s = await _settings(tester, keys);
 
     // A tappable node carries the label: the text beside a bare switch would
     // leave TalkBack reading an unnamed toggle.
     expect(
       find.semantics.byPredicate((node) =>
-          node.label == 'Score my attempts' &&
+          node.label.startsWith('Record with the phone microphone') &&
           node.getSemanticsData().hasAction(SemanticsAction.tap)),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('OpenRouter key'), findsOneWidget);
-    expect(find.bySemanticsLabel('Pass mark out of 100'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Record with the phone microphone')),
-        findsOneWidget);
+    expect(find.text('Not set'), findsWidgets);
 
-    await tester.tap(find.text('Save scoring settings'));
-    await tester.pump();
-    expect(saved, isEmpty);
+    await _enter(tester, 'Pass mark', '120');
+    expect(find.textContaining('The pass mark must be a number'), findsOneWidget);
+    expect(s.prefs.getInt('scoring.passScore'), isNull);
+    await tester.enterText(find.byType(TextField), '80');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('80 of 100'), findsOneWidget);
+
+    await tester.tap(find.text('OpenRouter key'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('OpenRouter key'), findsWidgets);
+    expect(tester.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
+    await tester.enterText(find.byType(TextField), 'sk-or-v1-abc');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(keys.value, 'sk-or-v1-abc');
+    expect(find.text('Saved'), findsOneWidget);
+
+    await tester.tap(find.text('Record with the phone microphone'));
+    await tester.tap(find.text('Just repeat'));
+    await tester.pumpAndSettle();
+
+    final saved = await ScoringSettings.load(s.prefs, keys);
+    expect(saved.passScore, 80);
+    expect(saved.phoneMic, isTrue);
+    expect(saved.active, isFalse);
+    semantics.dispose();
+  });
+
+  testWidgets('Scored without a key says it only repeats until one is entered', (
+    tester,
+  ) async {
+    final s = Shell();
+    await s.pump(tester);
+
     expect(
-      find.text('Scoring needs an OpenRouter key. Enter one or turn scoring off.'),
+      find.text('Needs an OpenRouter key. Until then the sentence just repeats.'),
       findsOneWidget,
     );
-
-    await tester.enterText(find.widgetWithText(TextField, 'Pass mark out of 100'), '120');
-    await tester.enterText(find.widgetWithText(TextField, 'OpenRouter key'), 'sk-or-v1-abc');
-    await tester.tap(find.text('Save scoring settings'));
-    await tester.pump();
-    expect(saved, isEmpty);
-    expect(find.textContaining('The pass mark must be a number'), findsOneWidget);
-
-    await tester.enterText(find.widgetWithText(TextField, 'Pass mark out of 100'), '80');
-    await tester.tap(find.text('Record with the phone microphone'));
-    await tester.tap(find.text('Save scoring settings'));
-    await tester.pump();
-    expect(saved, [('sk-or-v1-abc', true, 80, true)]);
-    expect(find.text('Saved. Scoring is on for the next session.'), findsOneWidget);
-
-    final key = tester.widget<TextField>(find.widgetWithText(TextField, 'OpenRouter key'));
-    expect(key.obscureText, isTrue);
-    semantics.dispose();
   });
 
   // Bug: a refused write to secure storage left Save doing nothing at all.
   testWidgets('a key the phone cannot store is reported on the screen',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final settings = await ScoringSettings.load(
-      await SharedPreferences.getInstance(),
-      _BrokenKeys(),
-    );
-    await tester.pumpWidget(MaterialApp(
-      home: ScoringScreen(
-        initialKey: 'sk-or-v1-abc',
-        initialEnabled: true,
-        initialPassScore: 70,
-        initialPhoneMic: false,
-        save: (key, enabled, pass, mic) => settings.save(
-          key: key,
-          enabled: enabled,
-          passScore: pass,
-          phoneMic: mic,
-        ),
-      ),
-    ));
+    await _settings(tester, BrokenKeys());
 
-    await tester.tap(find.text('Save scoring settings'));
-    await tester.pump();
+    await _enter(tester, 'OpenRouter key', 'sk-or-v1-abc');
 
     expect(
       find.text('Could not save. This phone could not store the key.'),
@@ -122,22 +104,23 @@ void main() {
   test('scoring is active only with a saved key and the switch on', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final keys = _MemoryKeys();
+    final keys = MemoryKeys();
     var settings = await ScoringSettings.load(prefs, keys);
     expect(settings.active, isFalse);
     expect(settings.passScore, 70);
     expect(settings.phoneMic, isFalse);
 
-    await settings.save(
-        key: ' sk-or-v1-abc ', enabled: true, passScore: 80, phoneMic: true);
+    await settings.setKey(' sk-or-v1-abc ');
+    await settings.setEnabled(true);
+    await settings.setPassScore(80);
+    await settings.setPhoneMic(true);
     settings = await ScoringSettings.load(prefs, keys);
     expect(settings.key, 'sk-or-v1-abc');
     expect(settings.active, isTrue);
     expect(settings.passScore, 80);
     expect(settings.phoneMic, isTrue);
 
-    await settings.save(
-        key: 'sk-or-v1-abc', enabled: false, passScore: 80, phoneMic: true);
+    await settings.setEnabled(false);
     expect(settings.active, isFalse);
   });
 
@@ -146,7 +129,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
 
-    final settings = await ScoringSettings.load(prefs, _BrokenKeys());
+    final settings = await ScoringSettings.load(prefs, BrokenKeys());
 
     expect(settings.hasKey, isFalse);
     expect(settings.active, isFalse);
@@ -156,11 +139,10 @@ void main() {
   test('the key is kept in the key store, never in the preferences', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final keys = _MemoryKeys();
+    final keys = MemoryKeys();
     final settings = await ScoringSettings.load(prefs, keys);
 
-    await settings.save(
-        key: 'sk-or-v1-abc', enabled: true, passScore: 70, phoneMic: false);
+    await settings.setKey('sk-or-v1-abc');
 
     expect(keys.value, 'sk-or-v1-abc');
     for (final k in prefs.getKeys()) {
@@ -193,7 +175,7 @@ void main() {
       () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final keys = _MemoryKeys();
+    final keys = MemoryKeys();
     final dir = Directory.systemTemp.createTempSync('keyimport');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/openrouter.key')
@@ -216,7 +198,7 @@ void main() {
       ..writeAsStringSync('sk-or-v1-pushed');
 
     final settings =
-        await ScoringSettings.load(prefs, _BrokenKeys(), importFile: file);
+        await ScoringSettings.load(prefs, BrokenKeys(), importFile: file);
 
     expect(settings.hasKey, isFalse);
     expect(file.existsSync(), isTrue);
@@ -228,7 +210,7 @@ void main() {
       () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final keys = _MemoryKeys()..value = 'sk-or-v1-saved';
+    final keys = MemoryKeys()..value = 'sk-or-v1-saved';
     final dir = Directory.systemTemp.createTempSync('keyimport');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/openrouter.key')
