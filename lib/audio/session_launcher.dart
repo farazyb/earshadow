@@ -7,6 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/ports.dart';
 import '../engine/session_engine.dart';
+import '../meaning/meaning_models.dart';
+import '../meaning/meaning_settings.dart';
+import '../meaning/mlkit_translator.dart';
+import '../meaning/saved_meanings.dart';
 import '../pack/pack.dart';
 import '../scoring/openrouter_scorer.dart';
 import '../review/history.dart';
@@ -48,7 +52,16 @@ class SessionLauncher implements SessionControl {
 
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
-  final speaker = QueuedCueSpeaker(TtsCueSpeaker());
+  late final speaker = QueuedCueSpeaker(_voice);
+
+  final _voice = TtsCueSpeaker();
+
+  /// Shared with the screens, so that a download is asked for once.
+  late final meaningModels = MeaningModels(
+    translator: MlKitTranslator(),
+    hasVoice: _voice.speaks,
+    log: (m) => debugPrint('[meaning] $m'),
+  );
 
   final _status = ValueNotifier<SessionStatus>(const NoSession());
 
@@ -144,6 +157,11 @@ class SessionLauncher implements SessionControl {
       );
       await book.load(pack == null ? packs : [pack]);
       if (stale()) return;
+      final meaningSettings = MeaningSettings(prefs);
+      final language = meaningSettings.language;
+      final meanings = language == null
+          ? null
+          : SavedMeanings(prefs, language, meaningModels);
       final SessionEngine engine;
       if (pack != null) {
         engine = SessionEngine(
@@ -154,6 +172,8 @@ class SessionLauncher implements SessionControl {
           store: store,
           scoring: scoring,
           practice: book,
+          meanings: meanings,
+          slowFirst: meaningSettings.slowFirst,
           log: log,
         );
       } else {
@@ -173,6 +193,8 @@ class SessionLauncher implements SessionControl {
           store: store,
           scoring: scoring,
           practice: book,
+          meanings: meanings,
+          slowFirst: meaningSettings.slowFirst,
           log: log,
         );
       }

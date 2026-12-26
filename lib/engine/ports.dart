@@ -5,15 +5,35 @@ import '../voice/voice_command.dart';
 /// clip played to its end; it is false when [stop] was called or the system
 /// interrupted playback (earbuds unplugged, audio focus lost or refused).
 abstract class ClipPlayer {
-  Future<bool> play(Pack pack, Sentence sentence);
+  /// [speed] slows or hastens the voice and keeps its pitch.
+  Future<bool> play(Pack pack, Sentence sentence, {double speed = 1});
   Future<void> stop();
 }
 
 /// Speaks short cues with the phone's own voice. [speak] completes when the
 /// cue has been spoken, [stop] is called or speech fails.
 abstract class CueSpeaker {
-  Future<void> speak(String text);
+  /// [language] is the BCP 47 tag of [text]'s language; null is English.
+  Future<void> speak(String text, {String? language});
   Future<void> stop();
+}
+
+/// What sentences mean in the learner's own language.
+abstract class Meanings {
+  /// The BCP 47 tag of that language.
+  String get language;
+
+  /// The meaning of [item]; null when it cannot be had now.
+  Future<String?> of(PracticeItem item);
+
+  /// Whether the phone has a voice for [language].
+  Future<bool> hasVoice();
+
+  /// Said when [of] gave nothing.
+  String get missingNotice;
+
+  /// Said when the phone has no voice for [language].
+  String get silentNotice;
 }
 
 abstract class ProgressStore {

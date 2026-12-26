@@ -1,14 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../meaning/meaning_models.dart';
+import '../meaning/meaning_settings.dart';
 import '../scoring/scoring_settings.dart';
 import 'commands_screen.dart';
 import 'common.dart';
+import 'meaning_picker.dart';
 
-/// How you practise, the key and pass mark, the microphone and the server.
+/// How you practise, the key and pass mark, new sentences, the microphone and
+/// the server.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
     required this.scoring,
+    required this.meaning,
+    required this.models,
     required this.serverAddress,
     required this.onChanged,
     required this.onServer,
@@ -16,6 +22,8 @@ class SettingsScreen extends StatelessWidget {
 
   /// Null while the saved settings are being read.
   final ScoringSettings? scoring;
+  final MeaningSettings meaning;
+  final MeaningModels models;
   final String serverAddress;
   final VoidCallback onChanged;
   final VoidCallback onServer;
@@ -48,6 +56,21 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _editPassMark(context, scoring),
               ),
             ],
+          ],
+          const SectionHeading('New sentences'),
+          MeaningLanguageTile(settings: meaning, models: models),
+          SwitchListTile(
+            title: const Text('Play slowly first'),
+            subtitle: const Text(
+              'At 75% speed, with a turn to say it that is not scored.',
+            ),
+            value: meaning.slowFirst,
+            onChanged: (v) async {
+              await meaning.setSlowFirst(v);
+              onChanged();
+            },
+          ),
+          if (scoring != null) ...[
             const SectionHeading('Sound and control'),
             SwitchListTile(
               title: const Text('Record with the phone microphone'),

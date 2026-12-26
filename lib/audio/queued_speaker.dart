@@ -10,12 +10,12 @@ class QueuedCueSpeaker implements CueSpeaker {
   var _generation = 0;
 
   @override
-  Future<void> speak(String text) {
+  Future<void> speak(String text, {String? language}) {
     final generation = _generation;
     final turn = _tail.then((_) async {
       // stop() was called while this line waited: it is no longer wanted.
       if (generation != _generation) return;
-      await _inner.speak(text);
+      await _inner.speak(text, language: language);
     });
     _tail = turn.catchError((Object _) {});
     return turn;

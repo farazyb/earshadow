@@ -130,16 +130,17 @@ void main() {
 
   test('a pause does not use up the session', () {
     fakeAsync((async) {
-      final r = _Rig(prefs, length: const Duration(seconds: 15));
+      final r = _Rig(prefs, length: const Duration(seconds: 20));
       r.engine.start();
       async.elapse(const Duration(seconds: 4));
       r.engine.pause();
       async.elapse(const Duration(minutes: 30));
       r.engine.resume();
-      // 4 s were played, so 11 s remain: the turn from here is the last.
-      async.elapse(const Duration(seconds: 7));
+      // 4 s were played, so 16 s remain: the second 11 s turn from here is the
+      // last.
+      async.elapse(const Duration(seconds: 12));
       expect(r.over, isFalse);
-      async.elapse(const Duration(seconds: 7));
+      async.elapse(const Duration(seconds: 11));
 
       expect(r.over, isTrue);
     });

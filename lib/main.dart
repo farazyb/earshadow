@@ -100,6 +100,7 @@ Future<void> main() async {
         loadPacks: PackRepository().list,
         session: launcher,
         speaker: speaker,
+        meanings: launcher.meaningModels,
         loadScoring: () async => ScoringSettings.load(
           prefs,
           SecureKeyStore(),

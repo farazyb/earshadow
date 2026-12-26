@@ -10,11 +10,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../engine/ports.dart';
 import '../pack/pack.dart';
 
+/// How long a play may take before it is given up. A slowed clip lasts longer
+/// than its own length.
+Duration clipTimeout(Duration clip, double speed) =>
+    clip * (1 / speed) + const Duration(seconds: 5);
+
 class JustAudioClipPlayer implements ClipPlayer {
   final _player = AudioPlayer();
 
   @override
-  Future<bool> play(Pack pack, Sentence sentence) async {
+  Future<bool> play(Pack pack, Sentence sentence, {double speed = 1}) async {
+    // The player keeps its speed from clip to clip, so each play sets it.
+    await _player.setSpeed(speed);
     final path = pack.clipPath(sentence);
     if (pack.location.isAsset) {
       await _player.setAudioSource(AudioSource.asset(path));
@@ -31,7 +38,7 @@ class JustAudioClipPlayer implements ClipPlayer {
     // clip would restart by itself while the session shows paused.
     var timedOut = false;
     await _player.play().timeout(
-      Duration(milliseconds: sentence.durationMs) + const Duration(seconds: 5),
+      clipTimeout(Duration(milliseconds: sentence.durationMs), speed),
       onTimeout: () => timedOut = true,
     );
     final completed =
@@ -55,18 +62,33 @@ class TtsCueSpeaker implements CueSpeaker {
 
   final FlutterTts _tts;
   Future<void>? _ready;
+  String? _language;
 
   Future<void> _init() => _ready ??= () async {
     await _tts.awaitSpeakCompletion(true);
-    // Cues are English words, so they must not follow the phone's own
-    // speech language.
-    await _tts.setLanguage('en-US');
     await _tts.setSpeechRate(0.5);
   }();
 
+  /// Whether the phone has a voice for [language], asked each time: one can be
+  /// installed while the app is open.
+  Future<bool> speaks(String language) async {
+    try {
+      return await _tts.isLanguageAvailable(language) == true;
+    } on Object {
+      return false;
+    }
+  }
+
   @override
-  Future<void> speak(String text) async {
+  Future<void> speak(String text, {String? language}) async {
     await _init();
+    // Cues are English words, so they must not follow the phone's own
+    // speech language, nor the language of the meaning said before them.
+    final wanted = language ?? 'en-US';
+    if (wanted != _language) {
+      await _tts.setLanguage(wanted);
+      _language = wanted;
+    }
     // flutter_tts never completes speak() after an engine error, so a cue
     // that overruns its expected length is dropped rather than hanging.
     await _tts

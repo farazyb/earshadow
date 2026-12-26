@@ -9,15 +9,20 @@ import 'package:screenless_shadowing/voice/voice_command.dart';
 /// Plays for the clip's own length unless stopped or interrupted first.
 class FakePlayer implements ClipPlayer {
   final plays = <String>[];
+  final speeds = <double>[];
   Completer<bool>? _current;
   Timer? _timer;
 
   @override
-  Future<bool> play(Pack pack, Sentence sentence) {
+  Future<bool> play(Pack pack, Sentence sentence, {double speed = 1}) {
     plays.add(sentence.id);
+    speeds.add(speed);
     final done = Completer<bool>();
     _current = done;
-    _timer = Timer(Duration(milliseconds: sentence.durationMs), () {
+    final length = Duration(
+      milliseconds: (sentence.durationMs / speed).round(),
+    );
+    _timer = Timer(length, () {
       if (!done.isCompleted) done.complete(true);
     });
     return done.future;
@@ -37,12 +42,16 @@ class FakePlayer implements ClipPlayer {
 /// Each cue takes two seconds, like a short spoken phrase.
 class FakeSpeaker implements CueSpeaker {
   final spoken = <String>[];
+
+  /// The language asked for with each line of [spoken]; null is English.
+  final languages = <String?>[];
   Completer<void>? _current;
   Timer? _timer;
 
   @override
-  Future<void> speak(String text) {
+  Future<void> speak(String text, {String? language}) {
     spoken.add(text);
+    languages.add(language);
     final done = Completer<void>();
     _current = done;
     _timer = Timer(const Duration(seconds: 2), () {

@@ -16,7 +16,7 @@ Without scoring there are no tries: Next after at least one full play is a pass,
 
 Sentences passed before there was a schedule count as passed and return over the following seven days.
 
-A sentence is new while it has never been practised: no full play with a turn, no pass and no skip.
+A sentence is new while it has never been practised: no full play with a turn, no pass and no skip. A new sentence is introduced before its first round (`docs/understand-first.md`).
 
 The schedule lives in the app's preferences, one JSON entry per pack (`review.<pack>`), as `[step, due day, done, tries, day of those tries]` per sentence.
 

@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/ports.dart';
+import '../meaning/saved_meanings.dart';
 import '../pack/pack.dart';
 import 'history.dart';
 import 'schedule.dart';
@@ -121,6 +122,7 @@ class ReviewBook implements PracticeLog {
   Future<void> forget(String packId) async {
     _packs.remove(packId);
     await _prefs.remove(_key(packId));
+    await SavedMeanings.forget(_prefs, packId);
     await history?.forget(packId);
   }
 

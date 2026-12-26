@@ -1,6 +1,6 @@
 # Scoring and the mastery gate
 
-With scoring on, each practice loop of a sentence becomes: the clip plays, a short tone says it is the learner's turn, the phone records until they stop speaking (see The turn), an audio model marks the attempt, and the phone speaks the result.
+A new sentence is first introduced with its meaning and a slow play, in which nothing is recorded (`docs/understand-first.md`). With scoring on, each practice loop of a sentence then becomes: the clip plays, a short tone says it is the learner's turn, the phone records until they stop speaking (see The turn), an audio model marks the attempt, and the phone speaks the result.
 
 ## What is sent where
 
@@ -17,7 +17,7 @@ A sentence passes at the pass mark, 70 by default and settable from 40 to 95. Th
 
 - Pass: the sentence is stored as mastered, the phone says the score and moves to the next sentence not yet mastered. In a pack run, when none is left ahead, it says how many sentences were skipped and goes back to the first of them; when none were skipped, passing ends the session. Today's session moves along its own list and ends at the end of it or when its time is up (`docs/review.md`).
 - In Today's session every sentence has to be passed again, so one mastered earlier is gated too.
-- Miss: the phone says the score and the word that was unclear (or the weakest part when the model names no word), and the sentence loops again.
+- Miss: the phone says the score and the word that was unclear (or the weakest part when the model names no word), and the sentence loops again. The second miss in a row brings the slow play back once (`docs/understand-first.md`).
 - Next on a sentence not passed refuses once ("Not mastered yet. Press next again to skip."). A second next straight after, with no other command between, skips it and stores it as skipped. A later pass turns skipped into mastered. In a pack run, a skip on the last sentence goes back to the first skipped sentence, as a pass does, and so does next on a passed last sentence while any are still skipped; in Today's session a skipped sentence waits for tomorrow.
 - Back and repeat are never gated. Next on a mastered sentence moves on at once.
 - A said "Coach, next" is gated like a press, and "Coach, skip" skips at once and stores the sentence as skipped (`docs/voice-commands.md`).

@@ -65,8 +65,13 @@ void main() {
     expect(keys.value, 'sk-or-v1-abc');
     expect(find.text('Saved'), findsOneWidget);
 
-    await tester.tap(find.text('Record with the phone microphone'));
     await tester.tap(find.text('Just repeat'));
+    await tester.scrollUntilVisible(
+      find.text('Record with the phone microphone'),
+      200,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record with the phone microphone'));
     await tester.pumpAndSettle();
 
     final saved = await ScoringSettings.load(s.prefs, keys);

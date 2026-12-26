@@ -5,8 +5,8 @@ import 'package:clock/clock.dart';
 import '../pack/pack.dart';
 import 'ports.dart';
 
-/// What the session is doing, for the screen. [meaning] and [youSaid] belong
-/// to steps the engine does not run yet.
+/// What the session is doing, for the screen. [youSaid] belongs to a step the
+/// engine does not run yet.
 enum SessionPhase { meaning, listen, yourTurn, checking, score, youSaid, paused }
 
 /// The marks of the attempt just scored.
@@ -72,6 +72,9 @@ class SessionState {
     this.isNew = false,
     this.timeLeft,
     this.over = false,
+    this.meaning,
+    this.slow = false,
+    this.warmUp = false,
   });
 
   final int index;
@@ -99,7 +102,24 @@ class SessionState {
 
   /// A timed session ran out of time or sentences: the caller ends it.
   final bool over;
+
+  /// The meaning of the sentence on show (the scored one while [phase] is
+  /// [SessionPhase.score], else [item]), once it is known.
+  final String? meaning;
+
+  /// The clip now playing, in [SessionPhase.listen], is slowed down.
+  final bool slow;
+
+  /// The turn after a new sentence's slow play, which is never scored.
+  final bool warmUp;
 }
+
+/// The speed of the slow play, at which the pitch stays the same.
+const slowSpeed = 0.75;
+
+/// A meaning that takes longer than this is left out, so that the session
+/// never waits on the translator.
+const _meaningWait = Duration(seconds: 5);
 
 /// Whole minutes left, as said and shown; never 0 while something is left.
 int minutesLeft(Duration left) =>
@@ -154,6 +174,8 @@ class SessionEngine {
     this.scoring,
     this.practice,
     this.tones,
+    this.meanings,
+    this.slowFirst = false,
     this.log,
     this.trailingSilence = const Duration(milliseconds: 1500),
   }) : length = null,
@@ -170,6 +192,8 @@ class SessionEngine {
     this.scoring,
     this.practice,
     this.tones,
+    this.meanings,
+    this.slowFirst = false,
     this.log,
     this.trailingSilence = const Duration(milliseconds: 1500),
   }) : assert(items.isNotEmpty),
@@ -194,6 +218,12 @@ class SessionEngine {
 
   /// Sounds the start of each recorded turn.
   final CueTones? tones;
+
+  /// Null when the learner asked for no meanings.
+  final Meanings? meanings;
+
+  /// Whether a new sentence is first played slowly, with a turn to say it.
+  final bool slowFirst;
   final void Function(String)? log;
 
   /// With scoring on, an attempt ends this long after the learner's last
@@ -233,6 +263,22 @@ class SessionEngine {
 
   /// Sentences that were new when this session reached them.
   final _fresh = <String>{};
+
+  /// New sentences whose introduction has run to its end. One that was cut
+  /// short starts over.
+  final _introduced = <String>{};
+
+  final _asked = <String, Future<String?>>{};
+  final _known = <String, String>{};
+  bool _toldAboutMeanings = false;
+
+  /// Misses in a row on the current sentence.
+  int _misses = 0;
+
+  /// The next play of the current sentence is preceded by a slow one.
+  bool _slowAgain = false;
+  bool _slow = false;
+  bool _warmUp = false;
 
   /// The timed session has run out; no command may start it again.
   bool _ended = false;
@@ -287,6 +333,11 @@ class SessionEngine {
       isNew: _fresh.contains(item.key),
       timeLeft: _timeLeft,
       over: _over,
+      meaning:
+          _known[(phase == SessionPhase.score ? _result?.item : null)?.key ??
+              item.key],
+      slow: phase == SessionPhase.listen && _slow,
+      warmUp: phase == SessionPhase.yourTurn && _warmUp,
     );
   }
 
@@ -559,6 +610,8 @@ class SessionEngine {
     }
     _index = to;
     _loops = 0;
+    _misses = 0;
+    _slowAgain = false;
     _markNew();
     if (!_timed) await store.saveIndex(pack.id, _index);
     _log('$why index=$_index');
@@ -665,6 +718,8 @@ class SessionEngine {
     _finished = false;
     _result = result;
     _phase = result == null ? SessionPhase.listen : SessionPhase.score;
+    _slow = false;
+    _warmUp = false;
     _emit();
     unawaited(_run(generation, cue));
     return true;
@@ -684,23 +739,21 @@ class SessionEngine {
         await speaker.speak(note);
         if (!live()) return;
       }
-      _setPhase(SessionPhase.listen);
+      if (_needsIntroduction) {
+        if (!await _introduce(generation)) return;
+        continue;
+      }
+      // A meaning already saved shows on the screen; only a new sentence has
+      // it said.
+      unawaited(_meaningOf(item));
+      if (_slowAgain) {
+        if (!await _playClip(generation, item, speed: slowSpeed)) return;
+        _slowAgain = false;
+      }
       final played = item;
       final sentence = played.sentence;
       final from = _time.elapsed;
-      final completed = await player.play(played.pack, sentence);
-      if (!live()) return;
-      if (!completed) {
-        // Replaying after an interruption would sound out of the phone
-        // speaker; wait for the learner to resume instead.
-        _log('interrupted index=$_index');
-        _generation++;
-        _playing = false;
-        _time.stop();
-        _emit();
-        await _releaseMic();
-        return;
-      }
+      if (!await _playClip(generation, played)) return;
       _loops++;
       _totalLoops++;
       _heard.add(_index);
@@ -722,6 +775,102 @@ class SessionEngine {
         return;
       }
     }
+  }
+
+  /// Plays [played] once; false when this run is over, because a command came
+  /// or the system took playback away.
+  Future<bool> _playClip(
+    int generation,
+    PracticeItem played, {
+    double speed = 1,
+  }) async {
+    final slow = speed < 1;
+    _setPhase(SessionPhase.listen, slow: slow);
+    if (slow) _log('slow index=$_index');
+    final completed = await player.play(
+      played.pack,
+      played.sentence,
+      speed: speed,
+    );
+    if (generation != _generation) return false;
+    if (completed) return true;
+    // Replaying after an interruption would sound out of the phone speaker;
+    // wait for the learner to resume instead.
+    _log('interrupted index=$_index');
+    _generation++;
+    _playing = false;
+    _time.stop();
+    _emit();
+    await _releaseMic();
+    return false;
+  }
+
+  bool get _needsIntroduction =>
+      (meanings != null || slowFirst) &&
+      _fresh.contains(item.key) &&
+      !_introduced.contains(item.key);
+
+  /// A new sentence: a cue, its meaning, then a slow play and a turn that is
+  /// neither recorded nor scored. False when a command or an interruption cut
+  /// it short.
+  Future<bool> _introduce(int generation) async {
+    bool live() => generation == _generation;
+    final introduced = item;
+    _log('new index=$_index id=${introduced.key}');
+    _setPhase(SessionPhase.listen);
+    await speaker.speak('New sentence.');
+    if (!live()) return false;
+    final meanings = this.meanings;
+    if (meanings != null) {
+      final meaning = await _meaningOf(introduced);
+      if (!live()) return false;
+      if (meaning != null && await meanings.hasVoice()) {
+        if (!live()) return false;
+        _setPhase(SessionPhase.meaning);
+        _log('meaning index=$_index');
+        await speaker.speak(meaning, language: meanings.language);
+      } else if (live() && !_toldAboutMeanings) {
+        _toldAboutMeanings = true;
+        await speaker.speak(
+          meaning == null ? meanings.missingNotice : meanings.silentNotice,
+        );
+      }
+      if (!live()) return false;
+    }
+    if (slowFirst) {
+      if (!await _playClip(generation, introduced, speed: slowSpeed)) {
+        return false;
+      }
+      _setPhase(SessionPhase.yourTurn, warmUp: true);
+      await Future<void>.delayed(
+        repeatGap(Duration(milliseconds: introduced.sentence.durationMs)),
+      );
+      if (!live()) return false;
+    }
+    _introduced.add(introduced.key);
+    return true;
+  }
+
+  /// Asks for a meaning once; one that could not be had is asked for again.
+  Future<String?> _meaningOf(PracticeItem item) {
+    final meanings = this.meanings;
+    if (meanings == null) return Future.value();
+    final key = item.key;
+    return _asked[key] ??= () async {
+      String? meaning;
+      try {
+        meaning = await meanings.of(item).timeout(_meaningWait);
+      } on Object catch (e) {
+        _log('meaning failed: ${e.runtimeType}');
+      }
+      if (meaning == null) {
+        unawaited(_asked.remove(key));
+      } else {
+        _known[key] = meaning;
+        _emit();
+      }
+      return meaning;
+    }();
   }
 
   void _closeRound([AttemptScore? marks, String? unclearWord]) {
@@ -866,6 +1015,8 @@ class SessionEngine {
     _closeRound(score, result.unclearWord);
     _setPhase(SessionPhase.score);
     if (!passed) {
+      // The slow play comes back once, at the second miss.
+      if (++_misses == 2) _slowAgain = true;
       final word = score.weakestWord;
       if (word != null) _unclear.add(word);
       await speaker.speak(
@@ -875,6 +1026,7 @@ class SessionEngine {
       );
       return !live();
     }
+    _misses = 0;
     _pass();
     await _remember(scored, Mastery.mastered);
     if (!live()) return true;
@@ -920,9 +1072,15 @@ class SessionEngine {
     await tones?.play(tone);
   }
 
-  void _setPhase(SessionPhase phase) {
-    if (_phase == phase) return;
+  void _setPhase(
+    SessionPhase phase, {
+    bool slow = false,
+    bool warmUp = false,
+  }) {
+    if (_phase == phase && _slow == slow && _warmUp == warmUp) return;
     _phase = phase;
+    _slow = slow;
+    _warmUp = warmUp;
     _emit();
   }
 

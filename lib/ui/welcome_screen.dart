@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../meaning/meaning_models.dart';
+import '../meaning/meaning_settings.dart';
 import '../scoring/scoring_settings.dart';
 import 'common.dart';
+import 'meaning_picker.dart';
 import 'settings_screen.dart';
 
-/// First launch: allow the microphone and choose how to practise. No key is
-/// needed to finish.
+/// First launch: allow the microphone, choose the language for meanings and
+/// how to practise. No key is needed to finish.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({
     super.key,
     required this.microphone,
     required this.scoring,
+    required this.meaning,
+    required this.models,
     required this.onFinish,
   });
 
@@ -18,6 +23,8 @@ class WelcomeScreen extends StatefulWidget {
 
   /// Null while the saved settings are being read.
   final ScoringSettings? scoring;
+  final MeaningSettings meaning;
+  final MeaningModels models;
   final VoidCallback onFinish;
 
   @override
@@ -96,8 +103,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                       ],
                     ),
                   ),
+                  const SectionHeading('2. Meaning in your language'),
+                  MeaningLanguageTile(
+                    settings: widget.meaning,
+                    models: widget.models,
+                  ),
                   if (scoring != null) ...[
-                    const SectionHeading('2. How you practise'),
+                    const SectionHeading('3. How you practise'),
                     PracticeModePicker(
                       scored: scoring.enabled,
                       onChanged: (scored) async {

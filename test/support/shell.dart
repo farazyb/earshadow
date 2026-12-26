@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:screenless_shadowing/app.dart';
 import 'package:screenless_shadowing/audio/session_control.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
+import 'package:screenless_shadowing/meaning/meaning_models.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
 import 'package:screenless_shadowing/review/schedule.dart';
 import 'package:screenless_shadowing/scoring/scoring_settings.dart';
@@ -13,6 +14,7 @@ import 'package:screenless_shadowing/ui/app_services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_service.dart';
+import 'fake_translator.dart';
 import 'fakes.dart';
 
 class MemoryKeys implements KeyStore {
@@ -154,6 +156,14 @@ class Shell {
   final Map<String, Object> stored;
   final session = FakeSession();
   final speaker = InstantSpeaker();
+  final translator = FakeTranslator();
+
+  /// The languages this phone can speak.
+  Set<String> voices = {'es'};
+  late final models = MeaningModels(
+    translator: translator,
+    hasVoice: (language) async => voices.contains(language),
+  );
   final previews = <String>[];
   var libraryOpened = 0;
   var movedToBack = 0;
@@ -177,6 +187,7 @@ class Shell {
           },
           session: session,
           speaker: speaker,
+          meanings: models,
           loadScoring: () => ScoringSettings.load(prefs, keys),
           preview: (_, sentence) async => previews.add(sentence.id),
           stopPreview: () async {},

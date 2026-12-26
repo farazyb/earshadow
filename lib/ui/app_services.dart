@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../audio/session_control.dart';
 import '../engine/ports.dart';
+import '../meaning/meaning_models.dart';
 import '../pack/pack.dart';
 import '../scoring/scoring_settings.dart';
 
@@ -13,6 +14,7 @@ class AppServices {
     required this.loadPacks,
     required this.session,
     required this.speaker,
+    required this.meanings,
     required this.loadScoring,
     required this.preview,
     required this.stopPreview,
@@ -30,6 +32,9 @@ class AppServices {
   final Future<List<Pack>> Function() loadPacks;
   final SessionControl session;
   final CueSpeaker speaker;
+
+  /// The translation models and voices meanings need.
+  final MeaningModels meanings;
   final Future<ScoringSettings> Function() loadScoring;
 
   /// Plays one sentence outside a session.

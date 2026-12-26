@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../audio/session_control.dart';
 import '../engine/session_engine.dart';
+import '../meaning/meaning_settings.dart';
 import 'common.dart';
 
 /// The one word for what the session is doing.
@@ -19,8 +20,9 @@ String phaseWord(SessionState? state) => switch (state?.phase) {
 String _phaseDetail(SessionState? state) => switch (state?.phase) {
       null => 'One moment',
       SessionPhase.meaning => 'In your language',
-      SessionPhase.listen => 'Normal speed',
-      SessionPhase.yourTurn => 'Say the sentence',
+      SessionPhase.listen => state!.slow ? 'Slowly' : 'Normal speed',
+      SessionPhase.yourTurn =>
+        state!.warmUp ? 'Warm-up, no score' : 'Say the sentence',
       SessionPhase.checking => 'One moment',
       SessionPhase.score => state!.result!.passed
           ? 'Passed'
@@ -42,7 +44,11 @@ class SessionScreen extends StatelessWidget {
     required this.running,
     required this.control,
     required this.onLeave,
+    this.meaningLanguage,
   });
+
+  /// The language of [SessionState.meaning].
+  final String? meaningLanguage;
 
   final SessionRunning running;
   final SessionControl control;
@@ -171,6 +177,27 @@ class SessionScreen extends StatelessWidget {
                           style: theme.textTheme.headlineSmall,
                         ),
                       ],
+                      if (state?.meaning != null && meaningLanguage != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: SizedBox(
+                            width: double.infinity,
+                            // With its language, so that TalkBack reads it in
+                            // that language's voice.
+                            child: Text.rich(
+                              TextSpan(
+                                text: state!.meaning,
+                                locale: Locale(meaningLanguage!),
+                              ),
+                              textDirection: isRightToLeft(meaningLanguage!)
+                                  ? TextDirection.rtl
+                                  : TextDirection.ltr,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
                       if (running.voiceProblem != null) ...[
                         const SizedBox(height: 16),
                         Text(

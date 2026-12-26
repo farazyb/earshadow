@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../audio/adapters.dart';
 import '../audio/session_control.dart';
 import '../engine/ports.dart';
+import '../meaning/meaning_settings.dart';
 import '../pack/pack.dart';
 import '../review/review_book.dart';
 import '../review/schedule.dart';
@@ -39,6 +40,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   late final _masteryStore = PrefsMasteryStore(widget.services.prefs);
   late final _server = ServiceSettings(widget.services.prefs);
+  late final _meaning = MeaningSettings(widget.services.prefs);
   late final _book = ReviewBook(widget.services.prefs, mastery: _masteryStore);
 
   int _tab = 0;
@@ -233,6 +235,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (status is SessionRunning) {
       return SessionScreen(
         running: status,
+        meaningLanguage: _meaning.language,
         control: services.session,
         onLeave: services.moveToBack,
       );
@@ -263,6 +266,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return WelcomeScreen(
         microphone: services.microphone,
         scoring: _scoring,
+        meaning: _meaning,
+        models: services.meanings,
         onFinish: _finishWelcome,
       );
     }
@@ -319,6 +324,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       case 3:
         return SettingsScreen(
           scoring: _scoring,
+          meaning: _meaning,
+          models: widget.services.meanings,
           serverAddress: _server.url,
           onChanged: () => setState(() {}),
           onServer: () async {
