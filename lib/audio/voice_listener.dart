@@ -1,45 +1,83 @@
+// The plugin marks its output types experimental; nothing else says whether
+// the microphone can hear what the phone plays.
+// ignore_for_file: experimental_member_use
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../engine/ports.dart';
+import '../voice/command_ear.dart';
 import '../voice/voice_command.dart';
-import 'utterance_gate.dart';
+import 'app_voice.dart';
+import 'phrase_spotter.dart';
+import 'speech_reader.dart';
 
-const _modelAssets = [
-  'encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx',
-  'decoder-epoch-12-avg-2-chunk-16-left-64.onnx',
-  'joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx',
-  'tokens.txt',
-  'keywords.txt',
-];
-
-/// The keyword model takes 16 kHz mono.
+/// Both recognisers take 16 kHz mono.
 const _sampleRate = 16000;
 
-/// Hears the wake word and a command on the microphone with sherpa-onnx's keyword
-/// spotter, entirely on the phone. The spotter matches the wake word and the
-/// command as one phrase, so a command word inside a sentence does nothing.
-class SherpaCommandListener implements CommandListener {
-  SherpaCommandListener({this.log, AudioRecorder? recorder})
-    : _recorder = recorder ?? AudioRecorder();
+/// Debug builds, and builds made with --dart-define=TRIAL=true, log what each
+/// stretch of speech was taken for.
+const _trial = kDebugMode || bool.fromEnvironment('TRIAL');
 
+/// What the session says when the build holds no second recogniser.
+const spotterAloneNotice =
+    'The second listener is not in this build, so commands are heard less '
+    'often. The earbud button still works.';
+
+/// Outputs the microphone does not hear.
+const _private = {
+  AudioDeviceType.wiredHeadset,
+  AudioDeviceType.wiredHeadphones,
+  AudioDeviceType.bluetoothSco,
+  AudioDeviceType.bluetoothA2dp,
+  AudioDeviceType.usbAudio,
+  AudioDeviceType.hearingAid,
+  // Android's Bluetooth LE types, among others, have no name of their own here.
+  AudioDeviceType.unknown,
+};
+
+/// Listens to the microphone for the wake word and a command, entirely on the
+/// phone. [CommandEar] decides; this feeds it and installs its models.
+class SherpaCommandListener implements CommandListener {
+  SherpaCommandListener({
+    required this.session,
+    required this.appVoice,
+    this.log,
+    AudioRecorder? recorder,
+  }) : _recorder = recorder ?? AudioRecorder();
+
+  final SessionView session;
+  final AppVoice appVoice;
   final void Function(String)? log;
   final AudioRecorder _recorder;
   final _commands = StreamController<VoiceCommand>.broadcast();
+  final _misses = StreamController<bool>.broadcast();
 
-  sherpa.KeywordSpotter? _spotter;
-  sherpa.OnlineStream? _stream;
+  SherpaPhraseSpotter? _spotter;
+  MoonshineReader? _reader;
+  CommandEar? _ear;
   StreamSubscription<Uint8List>? _mic;
+  StreamSubscription<bool>? _speaking;
+  StreamSubscription<void>? _devices;
   int? _pending;
+  String? _notice;
+  var _stopped = false;
 
   @override
   Stream<VoiceCommand> get commands => _commands.stream;
+
+  @override
+  Stream<bool> get misses => _misses.stream;
+
+  @override
+  String? get notice => _notice;
 
   @override
   Future<void> start() async {
@@ -47,24 +85,36 @@ class SherpaCommandListener implements CommandListener {
     if (!await _recorder.hasPermission()) {
       throw StateError('Microphone permission was refused');
     }
-    final dir = await _installModel();
+    final assets = (await AssetManifest.loadFromAssetBundle(
+      rootBundle,
+    )).listAssets().toSet();
+    final dir = await _install('assets/voice', 'voice-model-5', spotterFiles);
     sherpa.initBindings();
-    _spotter = sherpa.KeywordSpotter(
-      sherpa.KeywordSpotterConfig(
-        model: sherpa.OnlineModelConfig(
-          transducer: sherpa.OnlineTransducerModelConfig(
-            encoder: '$dir/${_modelAssets[0]}',
-            decoder: '$dir/${_modelAssets[1]}',
-            joiner: '$dir/${_modelAssets[2]}',
-          ),
-          tokens: '$dir/${_modelAssets[3]}',
-          numThreads: 1,
-          debug: false,
-        ),
-        keywordsFile: '$dir/${_modelAssets[4]}',
-      ),
+    final spotter = _spotter = SherpaPhraseSpotter(dir);
+    final ear = _ear = CommandEar(
+      spotter: spotter,
+      session: session,
+      onCommand: (c) {
+        if (!_commands.isClosed) _commands.add(c);
+      },
+      onMiss: (hint) {
+        if (!_misses.isClosed) _misses.add(hint);
+      },
+      log: log,
+      trace: _trial ? log : null,
     );
-    _stream = _spotter!.createStream();
+    _speaking = appVoice.speaking.listen(ear.appSpeaking);
+    await _watchOutputs(ear);
+    // Loaded behind the microphone: the spotter hears commands meanwhile.
+    if ([
+      ...readerFiles,
+      'model.txt',
+    ].every((f) => assets.contains('assets/second_listener/$f'))) {
+      unawaited(_loadReader(ear));
+    } else {
+      _notice = spotterAloneNotice;
+      log?.call('voice second listener is not in this build');
+    }
     // AndroidRecordConfig.manageBluetooth is off: starting a Bluetooth
     // headset's call channel would drop the playback to phone-call quality.
     // audioInterruption is none because the plugin otherwise takes audio focus
@@ -88,10 +138,86 @@ class SherpaCommandListener implements CommandListener {
     log?.call('voice listening');
   }
 
+  Future<void> _loadReader(CommandEar ear) async {
+    try {
+      final model = await rootBundle.loadString(
+        'assets/second_listener/model.txt',
+        cache: false,
+      );
+      final dir = await _install(
+        'assets/second_listener',
+        'second-listener-${model.trim()}-1',
+        readerFiles,
+      );
+      final reader = await MoonshineReader.start(dir);
+      if (_stopped) {
+        reader.close();
+        return;
+      }
+      ear.reader = _reader = reader;
+      log?.call('voice second listener ready');
+    } on Object catch (e) {
+      log?.call('voice second listener failed: $e');
+    }
+  }
+
+  /// With the loudspeaker in use the microphone hears the app's own voice.
+  Future<void> _watchOutputs(CommandEar ear) async {
+    try {
+      final audio = await AudioSession.instance;
+      Future<void> look() async {
+        try {
+          final outputs = await audio.getDevices(includeInputs: false);
+          ear.loudspeaker = !outputs.any((d) => _private.contains(d.type));
+        } on Object {
+          // An output type the plugin does not know: assume earbuds, so the
+          // learner is heard.
+          ear.loudspeaker = false;
+        }
+        log?.call('voice loudspeaker=${ear.loudspeaker}');
+      }
+
+      _devices = audio.devicesChangedEventStream.listen((_) => look());
+      await look();
+    } on Object catch (e) {
+      log?.call('voice outputs unknown: ${e.runtimeType}');
+    }
+  }
+
+  /// Whether a recorded try is in fact something said to the app. [wav] is the
+  /// recorder's 16 kHz mono 16-bit file.
+  Future<bool> holdsCommand(List<int> wav, String sentence) async {
+    final ear = _ear;
+    if (ear == null) return false;
+    try {
+      return await ear.holdsCommand(_samples(wav), sentence);
+    } on Object catch (e) {
+      log?.call('voice take check failed: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  static Float32List _samples(List<int> wav) {
+    // Chunks are walked by name: recorders put extra chunks before the data.
+    final bytes = ByteData.sublistView(Uint8List.fromList(wav));
+    var at = 12;
+    while (at + 8 <= bytes.lengthInBytes) {
+      final size = bytes.getUint32(at + 4, Endian.little);
+      if (String.fromCharCodes(wav, at, at + 4) == 'data') {
+        final end = (at + 8 + size).clamp(0, bytes.lengthInBytes);
+        return Float32List.fromList([
+          for (var i = at + 8; i + 1 < end; i += 2)
+            bytes.getInt16(i, Endian.little) / 32768.0,
+        ]);
+      }
+      at += 8 + size + (size.isOdd ? 1 : 0);
+    }
+    return Float32List(0);
+  }
+
   void _onAudio(Uint8List bytes) {
-    final spotter = _spotter;
-    final stream = _stream;
-    if (spotter == null || stream == null) return;
+    final ear = _ear;
+    if (ear == null) return;
     // The recorder's chunks can end mid-sample and start at an odd offset,
     // so samples are read by hand and a split sample waits for its other byte.
     final data = _pending == null
@@ -108,54 +234,11 @@ class SherpaCommandListener implements CommandListener {
       samples[i] = view.getInt16(i * 2, Endian.little) / 32768.0;
     }
     _reportLevel(samples);
-    // The gate times a match from the samples it has seen, so it is fed no
-    // further ahead of the spotter than one of its own windows.
-    for (var at = 0; at < count; at += _slice) {
-      final end = at + _slice < count ? at + _slice : count;
-      _spot(spotter, Float32List.sublistView(samples, at, end));
-    }
-  }
-
-  static const _slice = _sampleRate ~/ 10;
-
-  void _spot(sherpa.KeywordSpotter spotter, Float32List samples) {
-    _gate.add(samples);
-    if (_gate.takeLongPause()) _freshStream();
-    final live = _stream!;
-    live.acceptWaveform(samples: samples, sampleRate: _sampleRate);
-    while (spotter.isReady(live)) {
-      spotter.decode(live);
-      final keyword = spotter.getResult(live).keyword;
-      if (keyword.isEmpty) continue;
-      // The spotter keeps matching the same words until it starts over.
-      _freshStream();
-      if (!_gate.allows(keyword)) {
-        log?.call('voice ignored $keyword inside a sentence');
-        break;
-      }
-      final command = VoiceCommand.fromKeywordName(keyword);
-      log?.call('voice heard $keyword');
-      if (command != null && !_commands.isClosed) _commands.add(command);
-      break;
-    }
-  }
-
-  // The keyword spotter stops matching reliably once one stream has carried
-  // minutes of speech: recorded phrases it catches in a fresh stream went
-  // unheard after several minutes of earlier talk. A pause in the talk is the
-  // safe place to start a fresh stream, because no phrase is cut in half there.
-  final _gate = UtteranceGate();
-
-  // A new stream, not OnlineStream reset: after a reset the same spotter
-  // missed phrases that a new stream catches, in recorded speech replayed
-  // offline with the same keywords.
-  void _freshStream() {
-    _stream!.free();
-    _stream = _spotter!.createStream();
+    ear.add(samples);
   }
 
   // Once a second the loudest sample is logged, so a silent microphone can be
-  // told apart from speech the spotter did not recognise.
+  // told apart from speech that was not recognised.
   var _peak = 0.0;
   var _peakSamples = 0;
 
@@ -174,31 +257,41 @@ class SherpaCommandListener implements CommandListener {
 
   @override
   Future<void> stop() async {
+    _stopped = true;
     await _mic?.cancel();
     _mic = null;
     _pending = null;
+    await _speaking?.cancel();
+    await _devices?.cancel();
+    _ear?.close();
+    _ear = null;
     if (await _recorder.isRecording()) await _recorder.stop();
-    _stream?.free();
-    _stream = null;
-    _spotter?.free();
+    _reader?.close();
+    _reader = null;
+    _spotter?.close();
     _spotter = null;
     // The recorder holds a native recorder until it is disposed.
     await _recorder.dispose();
     await _commands.close();
+    await _misses.close();
     log?.call('voice stopped');
   }
 
   /// sherpa-onnx reads models from files, so the bundled copies go to the
-  /// app's support folder. Change the folder's number when the bundled model
-  /// or keyword file changes, or the old copy would stay in use.
-  Future<String> _installModel() async {
+  /// app's support folder. Change the folder's name when a bundled model or
+  /// the keyword file changes, or the old copy would stay in use.
+  Future<String> _install(
+    String assets,
+    String folder,
+    List<String> files,
+  ) async {
     final base = await getApplicationSupportDirectory();
-    final dir = Directory('${base.path}/voice-model-5');
+    final dir = Directory('${base.path}/$folder');
     await dir.create(recursive: true);
-    for (final name in _modelAssets) {
+    for (final name in files) {
       final file = File('${dir.path}/$name');
       if (await file.exists()) continue;
-      final data = await rootBundle.load('assets/voice/$name');
+      final data = await rootBundle.load('$assets/$name');
       // Renamed once whole: a copy cut short must not pass for the model.
       final part = File('${file.path}.part');
       await part.writeAsBytes(

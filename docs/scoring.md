@@ -4,8 +4,9 @@ With scoring on, each practice loop of a sentence becomes: the clip plays, the p
 
 ## What is sent where
 
-The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-3.5-flash-lite` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails. With voice commands, a recording can contain a spoken command
-(`docs/voice-commands.md`, With scoring on).
+The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-3.5-flash-lite` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails. With voice commands, a recording of 4 s of speech or less is first checked on
+the phone and not sent when it holds a command; a longer one can still contain
+a spoken command (`docs/voice-commands.md`, With scoring on).
 
 The model judges against the sentence's text, not against the reference audio, and its marks vary between tries. It is rougher than a per-sound scorer; it gates progress and is not a measurement. A recording with no speech in it is never sent: when nothing rose above the speech level, or its peak is under 0.5% of full scale, the phone says it did not hear the learner.
 

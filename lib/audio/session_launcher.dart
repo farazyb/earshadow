@@ -11,6 +11,7 @@ import '../pack/pack.dart';
 import '../scoring/openrouter_scorer.dart';
 import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
+import 'app_voice.dart';
 import 'queued_speaker.dart';
 import 'session_control.dart';
 import 'session_handler.dart';
@@ -41,9 +42,18 @@ class SessionLauncher implements SessionControl {
   /// until it is disposed.
   final _microphone = AudioRecorder();
 
+  /// The app's own sounds, which the listener must not take for the learner.
+  static final _appVoice = AppVoice();
+  final _tones = AssetCueTones(
+    _appVoice,
+    log: (m) => debugPrint('[voice] $m'),
+  );
+
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
-  final speaker = QueuedCueSpeaker(TtsCueSpeaker());
+  final speaker = QueuedCueSpeaker(
+    AnnouncedSpeaker(TtsCueSpeaker(), _appVoice),
+  );
 
   final _status = ValueNotifier<SessionStatus>(const NoSession());
 
@@ -106,10 +116,13 @@ class SessionLauncher implements SessionControl {
       _handler = handler;
       if (stale()) return;
       await _player.stop();
+      // Made once the engine is, which it listens for.
+      late final SherpaCommandListener listener;
       final engine = SessionEngine(
         pack: pack,
         player: _player,
         speaker: speaker,
+        tones: _tones,
         store: PrefsProgressStore(prefs),
         scoring: settings.active
             ? Scoring(
@@ -121,11 +134,15 @@ class SessionLauncher implements SessionControl {
                 ),
                 mastery: PrefsMasteryStore(prefs),
                 passScore: settings.passScore,
+                holdsCommand: (wav, sentence) =>
+                    listener.holdsCommand(wav, sentence.text),
               )
             : null,
         log: (m) => debugPrint('[session] $m'),
       );
-      final listener = SherpaCommandListener(
+      listener = SherpaCommandListener(
+        session: engine,
+        appVoice: _appVoice,
         log: (m) => debugPrint('[voice] $m'),
       );
       handler.onSpokenStop = _spokenStop;

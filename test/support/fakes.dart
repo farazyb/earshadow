@@ -102,20 +102,30 @@ Pack threeSentencePack() => Pack(
 
 /// A listener that hears whatever a test says through [say].
 class FakeListener implements CommandListener {
-  FakeListener({this.failWith, this.startGate});
+  FakeListener({this.failWith, this.startGate, this.notice});
 
   final String? failWith;
 
   /// Holds [start] back until completed, as loading the voice model does.
   final Completer<void>? startGate;
   final _commands = StreamController<VoiceCommand>.broadcast();
+  final _misses = StreamController<bool>.broadcast();
   bool listening = false;
   int stops = 0;
 
   void say(VoiceCommand command) => _commands.add(command);
 
+  /// Something said to the app that was not understood.
+  void miss({bool hint = false}) => _misses.add(hint);
+
   @override
   Stream<VoiceCommand> get commands => _commands.stream;
+
+  @override
+  Stream<bool> get misses => _misses.stream;
+
+  @override
+  final String? notice;
 
   @override
   Future<void> start() async {

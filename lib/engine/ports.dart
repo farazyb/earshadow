@@ -98,6 +98,7 @@ class Scoring {
     required this.scorer,
     required this.mastery,
     this.passScore = 70,
+    this.holdsCommand,
   });
 
   final AttemptRecorder recorder;
@@ -106,13 +107,22 @@ class Scoring {
 
   /// Lowest overall score that passes a sentence.
   final int passScore;
+
+  /// Whether a recorded take is in fact something said to the app, checked on
+  /// the phone so that a command is never sent or scored.
+  final Future<bool> Function(List<int> wav, Sentence sentence)? holdsCommand;
 }
 
 /// Listens to the microphone for the wake word followed by a command.
-/// [commands] emits once per spoken command; [start] throws when the
-/// microphone cannot be used.
+/// [commands] emits once per spoken command to act on. [misses] emits when
+/// something said to the app was not acted on, true when it was the second in
+/// a row. [start] throws when the microphone cannot be used.
 abstract class CommandListener {
   Stream<VoiceCommand> get commands;
+  Stream<bool> get misses;
+
+  /// Why the started listener hears less than it can, if it does.
+  String? get notice;
   Future<void> start();
   Future<void> stop();
 }

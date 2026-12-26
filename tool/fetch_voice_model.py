@@ -5,7 +5,7 @@
 
 Run it once before `flutter build`. The files stay out of git: one is over
 GitHub's 100 MB limit. A build without them still works, with the keyword
-spotter alone, and the setup screen says so.
+spotter alone, and the session screen says so.
 
 The tiny model has the same file names, for a phone on which the base model
 takes too long to answer.
