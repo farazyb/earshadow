@@ -4,7 +4,7 @@ An Android-only Flutter app for language shadowing with the screen off. It is in
 
 ## Layout
 
-- `lib/pack/` sentence-pack format (`docs/pack-format.md`) and pack discovery.
+- `lib/pack/` sentence-pack format (`docs/pack-format.md`), pack discovery and packs made from typed or shared sentences.
 - `lib/engine/` the session engine in plain Dart: loop, repeat/next/back, earbud press counting. It talks to the outside only through the ports in `ports.dart`.
 - `lib/audio/` Android adapters: `just_audio` player, `flutter_tts` cues, `shared_preferences` progress, and the `audio_service` handler that owns the foreground service and media session.
 - `lib/voice/` the nine voice commands behind the wake word Coach; `lib/audio/voice_listener.dart` and `utterance_gate.dart` listen for them; see `docs/voice-commands.md`.

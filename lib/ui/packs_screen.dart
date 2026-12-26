@@ -11,6 +11,7 @@ class PacksScreen extends StatelessWidget {
     required this.passed,
     required this.status,
     required this.onOpen,
+    required this.onAdd,
     required this.onGetMore,
   });
 
@@ -20,6 +21,7 @@ class PacksScreen extends StatelessWidget {
   /// The state of a running download, empty when nothing was said.
   final ValueListenable<String> status;
   final void Function(Pack) onOpen;
+  final VoidCallback onAdd;
   final VoidCallback onGetMore;
 
   @override
@@ -61,10 +63,20 @@ class PacksScreen extends StatelessWidget {
                   ),
           ),
           Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
             child: SizedBox(
               height: 56,
               child: FilledButton.tonal(
+                onPressed: onAdd,
+                child: const Text('Add my sentences'),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: SizedBox(
+              height: 56,
+              child: OutlinedButton(
                 onPressed: onGetMore,
                 child: const Text('Get more recordings'),
               ),

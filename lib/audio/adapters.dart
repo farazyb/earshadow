@@ -81,6 +81,32 @@ class TtsCueSpeaker implements CueSpeaker {
   Future<void> stop() async {
     await _tts.stop();
   }
+
+  /// Writes [text], in the voice of the cues, to a sound file at [path].
+  Future<void> writeToFile(String text, String path) async {
+    await _init();
+    await _tts.awaitSynthCompletion(true);
+    // The plugin never answers a synthesis that failed: it only reports the
+    // error, or says nothing at all, and takes no other one until stopped.
+    final failed = Completer<Object?>();
+    _tts.setErrorHandler((message) {
+      if (!failed.isCompleted) failed.completeError(StateError('$message'));
+    });
+    try {
+      final result = await Future.any<Object?>([
+        _tts.synthesizeToFile(text, path, true),
+        failed.future,
+      ]).timeout(
+        Duration(seconds: 15, milliseconds: text.length * 100),
+      );
+      if (result != 1) throw StateError('The voice did not write the file');
+    } on Object {
+      await _tts.stop();
+      rethrow;
+    } finally {
+      _tts.setErrorHandler((_) {});
+    }
+  }
 }
 
 class PrefsProgressStore implements ProgressStore {
@@ -93,6 +119,12 @@ class PrefsProgressStore implements ProgressStore {
 
   @override
   Future<int?> loadIndex(String packId) async => _prefs.getInt(_key(packId));
+
+  /// Drops everything kept about a removed pack.
+  Future<void> forget(String packId) async {
+    await _prefs.remove(_key(packId));
+    if (_prefs.getString(_lastPack) == packId) await _prefs.remove(_lastPack);
+  }
 
   @override
   Future<void> saveIndex(String packId, int index) async {
@@ -187,6 +219,13 @@ class PrefsMasteryStore implements MasteryStore {
   final SharedPreferences _prefs;
 
   static String _key(String packId, Mastery m) => 'mastery.${m.name}.$packId';
+
+  /// Drops the marks of a removed pack.
+  Future<void> forget(String packId) async {
+    for (final mark in Mastery.values) {
+      await _prefs.remove(_key(packId, mark));
+    }
+  }
 
   @override
   Future<Map<String, Mastery>> load(String packId) async => {

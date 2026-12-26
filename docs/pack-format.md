@@ -43,6 +43,17 @@ A pack whose manifest does not parse is left out of the list.
 
 Word timings are not used by playback or scoring yet; word lookup is to read them.
 
+## Packs made on the phone
+
+Packs, Add my sentences turns a name and one sentence per line into a pack in the same folder, with no server. Text shared from another app opens that screen, split at sentence ends; a shared YouTube link goes to the processing service instead.
+
+- `id` is `mine-<milliseconds>`, `language` is `en`, and each sentence has one clip, `clips/001.wav` and on.
+- The phone's text-to-speech engine writes the clips, in the voice of the spoken cues. `durationMs` is read from each file and `words` is empty.
+- The pack is built in `pack-staging/` beside `packs/` and moved in whole, so a clip that fails leaves nothing behind.
+- A sentence over 12 words is marked as long on the screen and saved like any other.
+
+Any pack on the phone, however it got there, can be removed from its own screen; its progress goes with it. The bundled pack cannot.
+
 ## Sample pack
 
 `assets/packs/gettysburg` holds nine sentences of the Gettysburg Address read by a human, from the LibriVox recording by Shurtagal (public domain). Sentences over 12 seconds are left out. `tool/make_sample_pack.py` cuts the recording into clips and takes word timings from faster-whisper, so they are approximate; it needs ffmpeg and the faster-whisper package.

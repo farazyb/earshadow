@@ -68,4 +68,32 @@ void main() {
 
     expect(inner.said, ['one']);
   });
+
+  // Intent (approved plan, "My sentences"): the voice writes clips with the
+  // engine that speaks the cues, and Android's stop would abort the file.
+  test('stop leaves a clip being written alone, and lines wait for it',
+      () async {
+    final inner = _DroppingSpeaker();
+    final speaker = QueuedCueSpeaker(inner);
+    final written = Completer<String>();
+    final job = speaker.exclusive(() {
+      inner.speaking = true;
+      return written.future.whenComplete(() => inner.speaking = false);
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    await speaker.stop();
+    final line = speaker.speak('Ready.');
+    await Future<void>.delayed(Duration.zero);
+    // Still busy: the engine was not stopped under the file.
+    expect(inner.speaking, isTrue);
+    expect(inner.said, isEmpty);
+
+    written.complete('done');
+    expect(await job, 'done');
+    await Future<void>.delayed(Duration.zero);
+    expect(inner.said, ['Ready.']);
+    inner.finishCurrent();
+    await line;
+  });
 }

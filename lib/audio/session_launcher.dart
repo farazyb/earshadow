@@ -7,10 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/ports.dart';
 import '../engine/session_engine.dart';
+import '../pack/my_sentences.dart';
 import '../pack/pack.dart';
 import '../scoring/openrouter_scorer.dart';
 import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
+import 'phone_voice.dart';
 import 'queued_speaker.dart';
 import 'session_control.dart';
 import 'session_handler.dart';
@@ -41,9 +43,14 @@ class SessionLauncher implements SessionControl {
   /// until it is disposed.
   final _microphone = AudioRecorder();
 
+  final _voice = TtsCueSpeaker();
+
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
-  final speaker = QueuedCueSpeaker(TtsCueSpeaker());
+  late final speaker = QueuedCueSpeaker(_voice);
+
+  /// The same voice, writing the clips of the owner's own sentences.
+  late final ClipVoice clipVoice = PhoneVoice(speaker, _voice);
 
   final _status = ValueNotifier<SessionStatus>(const NoSession());
 

@@ -16,6 +16,7 @@ class PackScreen extends StatefulWidget {
     required this.preview,
     required this.stopPreview,
     required this.onPractise,
+    this.onRemove,
   });
 
   final Pack pack;
@@ -23,6 +24,9 @@ class PackScreen extends StatefulWidget {
   final Future<void> Function(Pack, Sentence) preview;
   final Future<void> Function() stopPreview;
   final VoidCallback onPractise;
+
+  /// Null for a pack that came with the app.
+  final Future<void> Function()? onRemove;
 
   @override
   State<PackScreen> createState() => _PackScreenState();
@@ -45,13 +49,59 @@ class _PackScreenState extends State<PackScreen> {
     super.dispose();
   }
 
+  Future<void> _confirmRemove(Future<void> Function() remove) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove ${widget.pack.title}?'),
+        content: const Text(
+          'Its sentences and your progress on them are deleted from this '
+          'phone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    // The player may still hold the file of the sentence heard last.
+    await widget.stopPreview();
+    try {
+      await remove();
+      if (mounted) navigator.pop();
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('The phone could not remove this pack.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pack = widget.pack;
     final passed =
         pack.sentences.where((s) => _mastery[s.id] == Mastery.mastered).length;
     return Scaffold(
-      appBar: AppBar(title: Text(pack.title)),
+      appBar: AppBar(
+        title: Text(pack.title),
+        actions: [
+          if (widget.onRemove case final remove?)
+            IconButton(
+              tooltip: 'Remove this pack',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _confirmRemove(remove),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
