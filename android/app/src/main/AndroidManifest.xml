@@ -46,7 +46,8 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-            <!-- Share-to-app: the YouTube app shares a video as plain text holding its link. -->
+            <!-- Share-to-app: text to practise, or the YouTube app's plain text
+                 holding a video's link. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>

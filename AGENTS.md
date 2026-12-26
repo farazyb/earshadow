@@ -4,7 +4,7 @@ An Android-only Flutter app for language shadowing with the screen off. It is in
 
 ## Layout
 
-- `lib/pack/` sentence-pack format (`docs/pack-format.md`) and pack discovery.
+- `lib/pack/` sentence-pack format (`docs/pack-format.md`), pack discovery and packs made from typed or shared sentences.
 - `lib/review/` spaced review and the practice history; see `docs/review.md`.
 - `lib/meaning/` what new sentences mean: on-phone translation, saved meanings and the language settings; see `docs/understand-first.md`.
 - `lib/engine/` the session engine in plain Dart: loop, repeat/next/back, earbud press counting. It talks to the outside only through the ports in `ports.dart`.

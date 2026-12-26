@@ -7,6 +7,7 @@ import 'package:screenless_shadowing/app.dart';
 import 'package:screenless_shadowing/audio/session_control.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
 import 'package:screenless_shadowing/meaning/meaning_models.dart';
+import 'package:screenless_shadowing/pack/my_sentences.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
 import 'package:screenless_shadowing/review/history.dart';
 import 'package:screenless_shadowing/review/schedule.dart';
@@ -182,6 +183,19 @@ class Shell {
   var libraryOpened = 0;
   var movedToBack = 0;
   void Function()? shortcut;
+
+  /// Text shared from another app arrives as these sentences.
+  void Function(List<String>)? share;
+
+  /// What the screens asked to have saved, as name and sentences.
+  final saved = <(String, List<String>)>[];
+
+  /// Why saving fails, when it does.
+  String? saveFails;
+
+  /// Holds [saved] back until completed, as making clips does.
+  Completer<void>? saveGate;
+  final removed = <String>[];
   late SharedPreferences prefs;
 
   Future<void> pump(WidgetTester tester, {bool settle = true}) async {
@@ -197,9 +211,11 @@ class Shell {
           prefs: prefs,
           loadPacks: () async {
             await packsLoaded?.future;
-            return packs;
+            return [...packs];
           },
           loadHistory: () async => history,
+          forgetHistory: (id) async =>
+              history = [...history.where((r) => r.packId != id)],
           session: session,
           speaker: speaker,
           meanings: models,
@@ -214,6 +230,16 @@ class Shell {
           packsChanged: ValueNotifier<int>(0),
           serviceStatus: ValueNotifier<String>(''),
           listenForShortcut: (onStart) => shortcut = onStart,
+          listenForSharedSentences: (onShared) => share = onShared,
+          saveSentences: (name, sentences, {onClip}) async {
+            saved.add((name, sentences));
+            await saveGate?.future;
+            if (saveFails != null) throw SaveFailed(saveFails!);
+          },
+          removePack: (pack) async {
+            removed.add(pack.id);
+            packs.remove(pack);
+          },
         ),
       ),
     );

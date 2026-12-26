@@ -16,7 +16,7 @@ import java.io.File
 /// Accepts audio, video and text shared from other apps. A shared file is
 /// copied to the cache folder on a worker thread (a video can be large) and
 /// its path goes to Dart; shared text goes to Dart as it is, because Dart
-/// decides whether it holds a YouTube link.
+/// decides whether it is a YouTube link or sentences to practise.
 class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pending: String? = null

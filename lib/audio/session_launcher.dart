@@ -11,6 +11,7 @@ import '../meaning/meaning_models.dart';
 import '../meaning/meaning_settings.dart';
 import '../meaning/mlkit_translator.dart';
 import '../meaning/saved_meanings.dart';
+import '../pack/my_sentences.dart';
 import '../pack/pack.dart';
 import '../scoring/openrouter_scorer.dart';
 import '../review/history.dart';
@@ -18,6 +19,7 @@ import '../review/review_book.dart';
 import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
 import 'app_voice.dart';
+import 'phone_voice.dart';
 import 'queued_speaker.dart';
 import 'session_control.dart';
 import 'session_handler.dart';
@@ -54,14 +56,15 @@ class SessionLauncher implements SessionControl {
   /// status share it so their lines queue instead of cutting each other off.
   late final speaker = QueuedCueSpeaker(_voice);
 
-  final _voice = TtsCueSpeaker();
-
   /// Shared with the screens, so that a download is asked for once.
   late final meaningModels = MeaningModels(
     translator: MlKitTranslator(),
     hasVoice: _voice.speaks,
     log: (m) => debugPrint('[meaning] $m'),
   );
+
+  /// The same voice, writing the clips of the owner's own sentences.
+  late final ClipVoice clipVoice = PhoneVoice(speaker, _voice);
 
   final _status = ValueNotifier<SessionStatus>(const NoSession());
 

@@ -13,6 +13,7 @@ import '../review/review_book.dart';
 import '../review/schedule.dart';
 import '../scoring/scoring_settings.dart';
 import '../service/service_settings.dart';
+import 'add_sentences_screen.dart';
 import 'app_services.dart';
 import 'pack_screen.dart';
 import 'packs_screen.dart';
@@ -74,6 +75,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     services.packsChanged.addListener(_load);
     WidgetsBinding.instance.addObserver(this);
     services.listenForShortcut?.call(_onShortcut);
+    services.listenForSharedSentences?.call(_addSentences);
     _load();
     _loadScoring();
     _loadHistory();
@@ -251,6 +253,26 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(widget.services.speaker.speak(nothingDue));
   }
 
+  void _addSentences([List<String> sentences = const []]) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AddSentencesScreen(
+          services: widget.services,
+          sentences: sentences,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _remove(Pack pack) async {
+    await widget.services.removePack(pack);
+    await _progress.forget(pack.id);
+    await _masteryStore.forget(pack.id);
+    await _book.forget(pack.id);
+    await widget.services.forgetHistory(pack.id);
+    await Future.wait([_load(), _loadHistory()]);
+  }
+
   Future<void> _finishWelcome() async {
     await widget.services.prefs.setBool(_welcomeDone, true);
     if (mounted) setState(() => _welcome = false);
@@ -268,6 +290,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               preview: widget.services.preview,
               stopPreview: widget.services.stopPreview,
               onPractise: () => _getReady(pack: pack),
+              onRemove: pack.location.isAsset ? null : () => _remove(pack),
             ),
           ),
         );
@@ -360,6 +383,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           passed: _passed,
           status: widget.services.serviceStatus,
           onOpen: _openPack,
+          onAdd: _addSentences,
           onGetMore: widget.services.openLibrary,
         );
       case 2:

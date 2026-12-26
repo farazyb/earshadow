@@ -14,6 +14,7 @@ class AppServices {
     required this.prefs,
     required this.loadPacks,
     required this.loadHistory,
+    required this.forgetHistory,
     required this.session,
     required this.speaker,
     required this.meanings,
@@ -27,7 +28,10 @@ class AppServices {
     required this.openServer,
     required this.packsChanged,
     required this.serviceStatus,
+    required this.saveSentences,
+    required this.removePack,
     this.listenForShortcut,
+    this.listenForSharedSentences,
   });
 
   final SharedPreferences prefs;
@@ -35,6 +39,9 @@ class AppServices {
 
   /// Every try so far, oldest first.
   final Future<List<TryRecord>> Function() loadHistory;
+
+  /// Drops the tries of a pack that was removed.
+  final Future<void> Function(String packId) forgetHistory;
   final SessionControl session;
   final CueSpeaker speaker;
 
@@ -59,7 +66,18 @@ class AppServices {
   /// Where that computer is; completes when the screen is closed.
   final Future<void> Function() openServer;
 
-  /// Fires when a pack was downloaded.
+  /// Saves typed or shared sentences as a pack in the phone's voice; throws
+  /// SaveFailed, leaving nothing behind.
+  final Future<void> Function(
+    String name,
+    List<String> sentences, {
+    void Function(int made)? onClip,
+  }) saveSentences;
+
+  /// Deletes the files of a pack the owner added.
+  final Future<void> Function(Pack) removePack;
+
+  /// Fires when a pack was downloaded or saved.
   final Listenable packsChanged;
 
   /// The last thing said about a download or upload.
@@ -68,4 +86,8 @@ class AppServices {
   /// Calls `onStartRequested` each time the home-screen shortcut is used,
   /// including the launch it caused.
   final void Function(void Function() onStartRequested)? listenForShortcut;
+
+  /// Calls `onShared` with the sentences of each text shared from another app.
+  final void Function(void Function(List<String>) onShared)?
+      listenForSharedSentences;
 }
