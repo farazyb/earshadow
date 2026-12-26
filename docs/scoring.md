@@ -1,6 +1,6 @@
 # Scoring and the mastery gate
 
-With scoring on, each practice loop of a sentence becomes: the clip plays, the phone records the learner until they stop speaking (see Setup), an audio model marks the attempt, and the phone speaks the result.
+With scoring on, each practice loop of a sentence becomes: the clip plays, a short tone says it is the learner's turn, the phone records until they stop speaking (see The turn), an audio model marks the attempt, and the phone speaks the result.
 
 ## What is sent where
 
@@ -27,11 +27,23 @@ Mastery lives in the app's preferences per pack (`mastery.mastered.<pack>` and `
 
 ## Setup
 
-In Settings, keep How you practise on Scored, enter the OpenRouter key and set the pass mark if 70 does not suit. Scoring starts with the next session; without a key, or on Just repeat, the sentence loops. An attempt is recorded until the learner has been quiet for one second after speaking, and at most twice the clip's length; a learner who says nothing by the clip's length plus 0.8 seconds is told they were not heard. The level that counts as speech (-35 dBFS) is untuned, since no spoken trial has run on a phone.
+In Settings, keep How you practise on Scored, enter the OpenRouter key and set the pass mark if 70 does not suit. Scoring starts with the next session; without a key, or on Just repeat, the sentence loops.
 
 A debug build can take the key without anyone typing it: `OPENROUTER_API_KEY=... tool/import_key.sh` (with the phone on USB) leaves it in the app's private folder, and the app moves it into secure storage and deletes the file when the app opens or a session starts. Release builds never look for the file. "Record with the phone microphone", in Settings, records with the phone's own microphone and keeps the earbuds out of call mode; the default uses whichever microphone Android picks, which is the earbuds' when they are connected.
 
 Without signal an attempt is spoken as not scored and the sentence stays locked; the learner can skip it. Word matching on the phone is not built.
+
+## The turn
+
+A 0.16 s tone at 660 Hz (`assets/tones/your_turn.wav`) plays once the microphone records, which with Bluetooth earbuds can be most of a second after the clip. Levels are ignored for the first 0.25 s, and for longer if the tone is still playing, so the tone is not taken for speech.
+
+- To begin: 7 seconds from when the microphone records. A learner who says nothing by then is told they were not heard, and the sentence plays again.
+- To finish: three times the clip's length from the first sound, and never less than 10 seconds.
+- The end: 1.5 seconds of quiet after speaking.
+
+The level that counts as speech (-35 dBFS) is untuned, since no spoken trial has run on a phone.
+
+Without scoring nothing is recorded and no tone plays; the loop waits twice the clip's length plus 2 seconds, and at least 5 seconds.
 
 ## Microphone
 

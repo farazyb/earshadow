@@ -143,6 +143,9 @@ class MicAttemptRecorder implements AttemptRecorder {
         encoder: AudioEncoder.wav,
         sampleRate: 16000,
         numChannels: 1,
+        // The default takes audio focus and pauses the recording when the
+        // session's own turn tone takes it back.
+        audioInterruption: AudioInterruptionMode.none,
         androidConfig: phoneMic
             ? const AndroidRecordConfig(
                 manageBluetooth: false,

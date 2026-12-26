@@ -110,6 +110,28 @@ int minutesLeft(Duration left) =>
 /// app would count as the second stop.
 const stopPrompt = 'Paused. To end, say stop again after Coach.';
 
+/// The learner's time to make a first sound, counted from when the microphone
+/// records: with Bluetooth earbuds that is well after the clip has ended.
+const _timeToBegin = Duration(seconds: 7);
+
+/// From the first sound, a learner has three times the clip to finish, and
+/// never less than this.
+const _leastTimeToFinish = Duration(seconds: 10);
+
+/// Levels are ignored this long after the microphone starts.
+const _micSettles = Duration(milliseconds: 250);
+
+/// The microphone reports levels this often, so the next one after the turn
+/// tone can still hold its end.
+const _levelInterval = Duration(milliseconds: 100);
+
+/// How long the learner has to say a [clip] when nothing listens for them.
+Duration repeatGap(Duration clip) {
+  const least = Duration(seconds: 5);
+  final gap = clip * 2 + const Duration(seconds: 2);
+  return gap > least ? gap : least;
+}
+
 const _pressSkipPrompt = 'Not mastered yet. Press next again to skip.';
 
 /// Spoken when a said "next" is held back by the gate; the wake word is kept
@@ -131,9 +153,9 @@ class SessionEngine {
     required this.store,
     this.scoring,
     this.practice,
+    this.tones,
     this.log,
-    this.shadowGap = const Duration(milliseconds: 800),
-    this.trailingSilence = const Duration(seconds: 1),
+    this.trailingSilence = const Duration(milliseconds: 1500),
   }) : length = null,
        _items = [for (final s in pack.sentences) PracticeItem(pack, s)];
 
@@ -147,9 +169,9 @@ class SessionEngine {
     required this.store,
     this.scoring,
     this.practice,
+    this.tones,
     this.log,
-    this.shadowGap = const Duration(milliseconds: 800),
-    this.trailingSilence = const Duration(seconds: 1),
+    this.trailingSilence = const Duration(milliseconds: 1500),
   }) : assert(items.isNotEmpty),
        _items = List.of(items);
 
@@ -169,11 +191,10 @@ class SessionEngine {
 
   /// Null where nothing is kept about what was practised.
   final PracticeLog? practice;
-  final void Function(String)? log;
 
-  /// Silence after each play, added to the clip's own length, so the learner
-  /// can shadow the sentence before it comes round again.
-  final Duration shadowGap;
+  /// Sounds the start of each recorded turn.
+  final CueTones? tones;
+  final void Function(String)? log;
 
   /// With scoring on, an attempt ends this long after the learner's last
   /// sound, so a slow speaker is not cut off mid-sentence.
@@ -686,16 +707,13 @@ class SessionEngine {
       _round = (item: played, from: from);
       _log('loop index=$_index loops=$_loops ms=${sentence.durationMs}');
       _emit();
-      final window = Duration(milliseconds: sentence.durationMs) + shadowGap;
       if (_scoringOn) {
-        final cap = Duration(milliseconds: sentence.durationMs * 2);
-        if (await _attempt(generation, sentence, window,
-            cap > window ? cap : window)) {
-          return;
-        }
+        if (await _attempt(generation, sentence)) return;
       } else {
         _setPhase(SessionPhase.yourTurn);
-        await Future<void>.delayed(window);
+        await Future<void>.delayed(
+          repeatGap(Duration(milliseconds: sentence.durationMs)),
+        );
         if (!live()) return;
         _closeRound();
       }
@@ -722,51 +740,53 @@ class SessionEngine {
   }
 
   /// Completes when the learner has been quiet for [trailingSilence] after
-  /// speaking, when [window] passes with no speech, or at [cap]. The result
-  /// says whether there was any speech.
-  Future<bool> _listen(Stream<bool> voice, Duration window, Duration cap) {
+  /// speaking, when [_timeToBegin] passes with no speech, or [timeToFinish]
+  /// after their first sound. Nothing heard before [ready] completes counts.
+  /// The result says whether there was any speech.
+  Future<bool> _listen(
+    Stream<bool> voice,
+    Duration timeToFinish,
+    Future<void> ready,
+  ) {
     final done = Completer<bool>();
+    var deaf = true;
     var spoke = false;
     Timer? quiet;
+    Timer? tooLong;
     late final Timer noSpeech;
-    late final Timer capTimer;
     late final StreamSubscription<bool> sub;
     void finish() {
       if (done.isCompleted) return;
       quiet?.cancel();
+      tooLong?.cancel();
       noSpeech.cancel();
-      capTimer.cancel();
       sub.cancel();
       done.complete(spoke);
     }
 
+    unawaited(ready.then((_) => deaf = false));
     sub = voice.listen((loud) {
-      if (!loud) return;
-      spoke = true;
+      if (!loud || deaf) return;
+      if (!spoke) {
+        spoke = true;
+        noSpeech.cancel();
+        tooLong = Timer(timeToFinish, finish);
+      }
       quiet?.cancel();
       quiet = Timer(trailingSilence, finish);
     });
-    noSpeech = Timer(window, () {
-      if (!spoke) finish();
-    });
-    capTimer = Timer(cap, finish);
+    noSpeech = Timer(_timeToBegin, finish);
     return done.future;
   }
 
-  /// Records the learner, scores it and speaks the result. Recording ends
-  /// [trailingSilence] after the last sound once the learner has spoken, and
-  /// at [cap] at the latest; a learner who has said nothing by [window] ends
-  /// it there, and that recording is not scored. Returns true when this loop is
-  /// over: the sentence was passed and the session moved on, or the loop was
-  /// superseded.
-  Future<bool> _attempt(
-    int generation,
-    Sentence sentence,
-    Duration window,
-    Duration cap,
-  ) async {
+  /// Records the learner, scores it and speaks the result. The recording ends
+  /// as [_listen] says; one with no speech in it is not scored. Returns true
+  /// when this loop is over: the sentence was passed and the session moved on,
+  /// or the loop was superseded.
+  Future<bool> _attempt(int generation, Sentence sentence) async {
     bool live() => generation == _generation;
     final s = scoring!;
+    final clip = Duration(milliseconds: sentence.durationMs);
     try {
       await s.recorder.start();
     } on Object catch (e) {
@@ -778,7 +798,7 @@ class SessionEngine {
       await speaker.speak('The microphone is not available. Scoring is off.');
       if (!live()) return true;
       _setPhase(SessionPhase.yourTurn);
-      await Future<void>.delayed(window);
+      await Future<void>.delayed(repeatGap(clip));
       if (!live()) return true;
       _closeRound();
       return false;
@@ -791,7 +811,17 @@ class SessionEngine {
     }
     _log('attempt recording index=$_index');
     _setPhase(SessionPhase.yourTurn);
-    final spoke = await _listen(s.recorder.voice, window, cap);
+    // Played once the microphone records, so nothing said after it is lost.
+    // It can reach the microphone itself, so it must not count as speech.
+    final tone = _sound(CueTone.yourTurn);
+    final spoke = await _listen(
+      s.recorder.voice,
+      clip * 3 > _leastTimeToFinish ? clip * 3 : _leastTimeToFinish,
+      Future.wait([
+        Future<void>.delayed(_micSettles),
+        tone.then((_) => Future<void>.delayed(_levelInterval)),
+      ]),
+    );
     if (!live()) return true;
     _setPhase(SessionPhase.checking);
     AttemptScore score;
@@ -883,6 +913,11 @@ class SessionEngine {
       if (open) return i;
     }
     return null;
+  }
+
+  Future<void> _sound(CueTone tone) async {
+    _log('tone ${tone.name}');
+    await tones?.play(tone);
   }
 
   void _setPhase(SessionPhase phase) {

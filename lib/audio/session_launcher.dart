@@ -13,6 +13,7 @@ import '../review/history.dart';
 import '../review/review_book.dart';
 import '../scoring/scoring_settings.dart';
 import 'adapters.dart';
+import 'app_voice.dart';
 import 'queued_speaker.dart';
 import 'session_control.dart';
 import 'session_handler.dart';
@@ -42,6 +43,8 @@ class SessionLauncher implements SessionControl {
   /// Shared by every session: each [AudioRecorder] holds a native recorder
   /// until it is disposed.
   final _microphone = AudioRecorder();
+
+  final _tones = AssetCueTones(log: (m) => debugPrint('[session] $m'));
 
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
@@ -147,6 +150,7 @@ class SessionLauncher implements SessionControl {
           pack: pack,
           player: _player,
           speaker: speaker,
+          tones: _tones,
           store: store,
           scoring: scoring,
           practice: book,
@@ -165,6 +169,7 @@ class SessionLauncher implements SessionControl {
           length: length,
           player: _player,
           speaker: speaker,
+          tones: _tones,
           store: store,
           scoring: scoring,
           practice: book,

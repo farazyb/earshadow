@@ -10,11 +10,13 @@ An Android-only Flutter app for language shadowing with the screen off. It is in
 - `lib/audio/` Android adapters: `just_audio` player, `flutter_tts` cues, `shared_preferences` progress, and the `audio_service` handler that owns the foreground service and media session.
 - `lib/voice/` the nine voice commands behind the wake word Coach; `lib/audio/voice_listener.dart` and `utterance_gate.dart` listen for them; see `docs/voice-commands.md`.
 - `assets/voice/` the bundled keyword model and `keywords.txt` (made by `tool/make_voice_keywords.py`).
+- `assets/tones/` the your-turn tone (`tool/make_tones.py`).
 - `lib/service/` the phone's side of the processing service: HTTP client, share-to-app receiver, spoken library list.
 - `lib/scoring/` OpenRouter attempt scorer and the scoring settings; the gate itself is in the engine (`docs/scoring.md`).
 - `lib/ui/` the screens; `app_shell.dart` picks between Welcome, the bottom bar (Today, Packs, Progress, Settings), Get ready, Session and Result. Keep every control labelled for TalkBack, and make nothing on the Session screen a live region: TalkBack would speak into a recording.
 - `service/` the Python processing service (ffmpeg, faster-whisper, VAD segmentation, pack server); see `docs/service.md`.
-- `assets/packs/gettysburg/` the bundled public-domain sample pack (human LibriVox reading); rebuild it with `tool/make_sample_pack.py`.
+- `assets/packs/everyday/` the bundled starter pack (40 short sentences, computer voice), listed first.
+- `assets/packs/gettysburg/` the bundled public-domain sample pack (human LibriVox reading), listed last as the hard one; rebuild it with `tool/make_sample_pack.py`.
 - `tool/screen_off_session.sh` the screen-off session check.
 - `tool/voice_session.sh`, `tool/inject_speech.py`, `tool/make_voice_speech.ps1` (or `.py` where Windows voices are not to be had), `tool/check_voice_offline.py` the voice proof: recorded speech played into the emulator's microphone, and the same speech replayed offline.
 

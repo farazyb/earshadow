@@ -139,3 +139,14 @@ abstract class CommandListener {
   Future<void> start();
   Future<void> stop();
 }
+
+/// The short sounds of the app.
+enum CueTone {
+  /// The learner is now recorded.
+  yourTurn,
+}
+
+abstract class CueTones {
+  /// Completes when the tone has played.
+  Future<void> play(CueTone tone);
+}

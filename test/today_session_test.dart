@@ -33,7 +33,8 @@ class _MemoryHistory implements PracticeHistory {
 }
 
 /// A timed session over the three 3 s sentences. It starts with a 2 s cue, so
-/// without scoring the first turn ends 8.8 s in and later ones every 6.8 s.
+/// without scoring the first turn ends 13 s in and later ones every 11 s: a
+/// 3 s play and 8 s to repeat it.
 class _Rig {
   _Rig(
     this.prefs, {
@@ -96,7 +97,7 @@ void main() {
     fakeAsync((async) {
       final r = _Rig(prefs, length: const Duration(seconds: 15));
       r.engine.start();
-      async.elapse(const Duration(milliseconds: 15200));
+      async.elapse(const Duration(milliseconds: 23800));
       expect(r.over, isFalse);
       expect(r.engine.playing, isTrue);
 
@@ -111,9 +112,9 @@ void main() {
 
   test('after time is up no new sentence starts and no command restarts it', () {
     fakeAsync((async) {
-      final r = _Rig(prefs, length: const Duration(seconds: 10));
+      final r = _Rig(prefs, length: const Duration(seconds: 15));
       r.engine.start();
-      async.elapse(const Duration(seconds: 11));
+      async.elapse(const Duration(seconds: 17));
 
       r.engine.next();
       async.elapse(const Duration(seconds: 5));
@@ -135,7 +136,7 @@ void main() {
       r.engine.pause();
       async.elapse(const Duration(minutes: 30));
       r.engine.resume();
-      // 4 s were played, so 11 s remain: the second turn from here is the last.
+      // 4 s were played, so 11 s remain: the turn from here is the last.
       async.elapse(const Duration(seconds: 7));
       expect(r.over, isFalse);
       async.elapse(const Duration(seconds: 7));
