@@ -239,8 +239,8 @@ class SessionEngine {
   final bool slowFirst;
   final void Function(String)? log;
 
-  /// With scoring on, an attempt ends this long after the learner's last
-  /// sound, so a slow speaker is not cut off mid-sentence.
+  /// A recorded turn ends this long after the learner's last sound, so a slow
+  /// speaker is not cut off mid-sentence.
   final Duration trailingSilence;
 
   final _states = StreamController<SessionState>.broadcast();
@@ -711,7 +711,8 @@ class SessionEngine {
   }
 
   /// Discards any take and lets go of the earbuds' call link, which outlasts a
-  /// finished take. Due whenever the session stops playing.
+  /// finished take. Due after every take, before anything plays, and whenever
+  /// the session stops playing.
   Future<void> _releaseMic() async {
     try {
       await (scoring?.recorder ?? hearYourself)?.cancel();
@@ -828,6 +829,9 @@ class SessionEngine {
     _generation++;
     _playing = false;
     _time.stop();
+    // A turn taken before the interruption still counts, and resume opens a
+    // new round over this one.
+    _closeRound();
     _emit();
     await _releaseMic();
     return false;

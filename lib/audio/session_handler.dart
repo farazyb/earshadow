@@ -50,7 +50,7 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   /// has started: the microphone must open once the foreground service is up,
   /// or Android silences it as soon as the screen turns off. A listener that
   /// cannot start leaves the session running without voice control and the
-  /// reason is returned, so the setup screen can show it.
+  /// reason is returned, so the Session screen can show it.
   Future<String?> listenTo(CommandListener listener) async {
     final engine = _engine;
     unawaited(_voice?.cancel());
@@ -80,17 +80,12 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   @override
   Future<void> cover() async {
     // A phone that does not answer is treated as playing out loud.
-    final earbuds = await _askEarbuds().timeout(
-      const Duration(seconds: 1),
-      onTimeout: () => null,
-    );
-    _covered = earbuds != true;
+    final earbuds = await _earbudsConnected()
+        .then((connected) => connected == true)
+        .timeout(const Duration(seconds: 1), onTimeout: () => false);
+    _covered = !earbuds;
     _listener?.deaf = _covered;
   }
-
-  // A function passed in may answer with a Future<bool>, on which a timeout
-  // that yields null throws; this one is always a Future<bool?>.
-  Future<bool?> _askEarbuds() async => _earbudsConnected();
 
   @override
   void uncover() {

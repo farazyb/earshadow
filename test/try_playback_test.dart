@@ -10,162 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
 import 'package:screenless_shadowing/audio/adapters.dart';
 
-/// The phone's audio player. A play ends when the test says, or when the
-/// player is stopped.
-class _Phone extends JustAudioPlatform {
-  /// What the file held each time one was loaded.
-  final loaded = <List<int>>[];
-  var plays = 0;
-
-  /// Holds a load back.
-  Completer<void>? loadGate;
-  var loadFails = false;
-
-  /// A play that no stop ends: refused audio focus leaves just_audio's play()
-  /// pending until its time limit.
-  var playOutlivesStop = false;
-  _Player? current;
-
-  @override
-  Future<AudioPlayerPlatform> init(InitRequest request) async =>
-      current = _Player(request.id, this);
-
-  @override
-  Future<DisposePlayerResponse> disposePlayer(
-    DisposePlayerRequest request,
-  ) async {
-    if (!playOutlivesStop) current?.stopped();
-    return DisposePlayerResponse();
-  }
-
-  @override
-  Future<DisposeAllPlayersResponse> disposeAllPlayers(
-    DisposeAllPlayersRequest request,
-  ) async => DisposeAllPlayersResponse();
-}
-
-class _Player extends AudioPlayerPlatform {
-  _Player(super.id, this.phone);
-
-  final _Phone phone;
-  final _events = StreamController<PlaybackEventMessage>.broadcast();
-  Completer<void>? _playing;
-
-  @override
-  Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
-
-  void _report(ProcessingStateMessage state) => _events.add(
-    PlaybackEventMessage(
-      processingState: state,
-      updateTime: DateTime.now(),
-      updatePosition: Duration.zero,
-      bufferedPosition: Duration.zero,
-      duration: const Duration(seconds: 2),
-      icyMetadata: null,
-      currentIndex: 0,
-      androidAudioSessionId: null,
-    ),
-  );
-
-  Future<void> finish() async {
-    _report(ProcessingStateMessage.completed);
-    await _settle();
-    stopped();
-  }
-
-  /// Playback ends where it is, as when the earbuds are unplugged.
-  void stopped() {
-    final playing = _playing;
-    _playing = null;
-    playing?.complete();
-  }
-
-  @override
-  Future<LoadResponse> load(LoadRequest request) async {
-    final source = request.audioSourceMessage as ConcatenatingAudioSourceMessage;
-    final uri = (source.children.single as UriAudioSourceMessage).uri;
-    phone.loaded.add(File.fromUri(Uri.parse(uri)).readAsBytesSync());
-    await phone.loadGate?.future;
-    if (phone.loadFails) throw PlatformException(code: '0', message: 'no');
-    _report(ProcessingStateMessage.ready);
-    return LoadResponse(duration: const Duration(seconds: 2));
-  }
-
-  @override
-  Future<PlayResponse> play(PlayRequest request) async {
-    phone.plays++;
-    final playing = _playing = Completer<void>();
-    await playing.future;
-    return PlayResponse();
-  }
-
-  @override
-  Future<PauseResponse> pause(PauseRequest request) async {
-    stopped();
-    return PauseResponse();
-  }
-
-  @override
-  Future<SetVolumeResponse> setVolume(SetVolumeRequest request) async =>
-      SetVolumeResponse();
-
-  @override
-  Future<SetSpeedResponse> setSpeed(SetSpeedRequest request) async =>
-      SetSpeedResponse();
-
-  @override
-  Future<SetPitchResponse> setPitch(SetPitchRequest request) async =>
-      SetPitchResponse();
-
-  @override
-  Future<SetSkipSilenceResponse> setSkipSilence(
-    SetSkipSilenceRequest request,
-  ) async => SetSkipSilenceResponse();
-
-  @override
-  Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest request) async =>
-      SetLoopModeResponse();
-
-  @override
-  Future<SetShuffleModeResponse> setShuffleMode(
-    SetShuffleModeRequest request,
-  ) async => SetShuffleModeResponse();
-
-  @override
-  Future<SetShuffleOrderResponse> setShuffleOrder(
-    SetShuffleOrderRequest request,
-  ) async => SetShuffleOrderResponse();
-
-  @override
-  Future<SetAutomaticallyWaitsToMinimizeStallingResponse>
-  setAutomaticallyWaitsToMinimizeStalling(
-    SetAutomaticallyWaitsToMinimizeStallingRequest request,
-  ) async => SetAutomaticallyWaitsToMinimizeStallingResponse();
-
-  @override
-  Future<SetAndroidAudioAttributesResponse> setAndroidAudioAttributes(
-    SetAndroidAudioAttributesRequest request,
-  ) async => SetAndroidAudioAttributesResponse();
-
-  @override
-  Future<SeekResponse> seek(SeekRequest request) async => SeekResponse();
-}
+import 'support/phone_player.dart';
 
 /// Lets the player's own streams and the folder catch up.
 Future<void> _settle() =>
     Future<void>.delayed(const Duration(milliseconds: 50));
-
-void _quiet(String channel, Object? Function(MethodCall) answer) {
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(
-    MethodChannel(channel),
-    (call) async => answer(call),
-  );
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(MethodChannel(channel), null),
-  );
-}
 
 /// A voice saying "Coach, back", recorded as a take is.
 final _take = File(
@@ -175,17 +24,15 @@ final _take = File(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late _Phone phone;
+  late PhonePlayer phone;
   late Directory dir;
   late JustAudioClipPlayer player;
 
   List<String> files() => [for (final f in dir.listSync()) f.path];
 
   setUp(() {
-    // What the player asks of Android's audio focus.
-    _quiet('com.ryanheise.audio_session', (_) => null);
-    _quiet('com.ryanheise.android_audio_manager', (_) => true);
-    phone = _Phone();
+    answerAudioFocus();
+    phone = PhonePlayer();
     JustAudioPlatform.instance = phone;
     dir = Directory.systemTemp.createTempSync('try');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -273,7 +120,7 @@ void main() {
 
   test('a start after the app died mid-turn deletes the voice it left', () async {
     var recording = false;
-    _quiet('com.llfbandit.record/messages', (call) {
+    answerChannel('com.llfbandit.record/messages', (call) {
       final args = call.arguments as Map;
       switch (call.method) {
         case 'create':

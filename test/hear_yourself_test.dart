@@ -57,6 +57,30 @@ class _Speaker extends FakeSpeaker {
   }
 }
 
+class _Tries implements PracticeLog {
+  final of = <String>[];
+
+  @override
+  bool isNew(PracticeItem item) => false;
+
+  @override
+  bool backTomorrow(PracticeItem item) => false;
+
+  @override
+  Future<void> tried(
+    PracticeItem item, {
+    required Duration took,
+    AttemptScore? marks,
+    String? unclearWord,
+  }) async => of.add(item.sentence.id);
+
+  @override
+  Future<void> passed(PracticeItem item) async {}
+
+  @override
+  Future<void> skipped(PracticeItem item) async {}
+}
+
 /// The three 3 s sentences, scored when [marks] are given and otherwise Hear
 /// yourself. The start cue takes 2 s, the clip 3 s and the turn 3.8 s, so the
 /// first turn ends 8.8 s in; a try takes 2 s.
@@ -65,8 +89,14 @@ class _Rig {
     List<Object>? marks,
     bool silent = false,
     bool brokenMic = false,
+    bool unreadable = false,
     Duration? timed,
-  }) : recorder = FakeRecorder(silent: silent, broken: brokenMic),
+    PracticeLog? practice,
+  }) : recorder = FakeRecorder(
+         silent: silent,
+         broken: brokenMic,
+         unreadable: unreadable,
+       ),
        scorer = ScriptedScorer(marks ?? []) {
     final scoring = marks == null
         ? null
@@ -80,6 +110,7 @@ class _Rig {
             store: MemoryStore(),
             scoring: scoring,
             hearYourself: marks == null ? recorder : null,
+            practice: practice,
           )
         : SessionEngine.timed(
             items: [for (final s in pack.sentences) PracticeItem(pack, s)],
@@ -89,6 +120,7 @@ class _Rig {
             store: MemoryStore(),
             scoring: scoring,
             hearYourself: marks == null ? recorder : null,
+            practice: practice,
           );
     engine.states.listen(states.add);
   }
@@ -272,6 +304,41 @@ void main() {
         'play s1',
       ]);
       expect(r.engine.playing, isTrue);
+    });
+  });
+
+  // docs/review.md: the history holds one line per try, a try being one full
+  // play with the learner's turn after it.
+  test('a try whose playback is interrupted is still counted once', () {
+    fakeAsync((async) {
+      final tries = _Tries();
+      final r = _Rig(practice: tries);
+      r.engine.start();
+      async.elapse(_inTheTry);
+
+      r.player.interrupt();
+      async.elapse(const Duration(seconds: 1));
+      r.engine.resume();
+      async.elapse(const Duration(seconds: 1));
+
+      expect(tries.of, ['s1']);
+    });
+  });
+
+  test('a take that cannot be read back is said, the microphone released and '
+      'the sentence played again', () {
+    fakeAsync((async) {
+      final r = _Rig(unreadable: true);
+      r.engine.start();
+      async.elapse(const Duration(seconds: 12));
+
+      expect(r.sounds.take(4), [
+        'say Starting. Sentence 1 of 3.',
+        'play s1',
+        'say Could not play back that try.',
+        'play s1',
+      ]);
+      expect(r.overCallLink, isEmpty);
     });
   });
 

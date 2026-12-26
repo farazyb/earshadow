@@ -584,8 +584,8 @@ void main() {
     });
   });
 
-  // The Scoring screen's promise: "Press next twice to skip one you have not
-  // passed; skipped sentences come back at the end".
+  // docs/scoring.md, The gate: in a pack run, a skip on the last sentence goes
+  // back to the first skipped sentence.
   test('skipping the unpassed last sentence goes back to the first skipped one',
       () {
     fakeAsync((async) {
