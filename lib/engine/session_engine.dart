@@ -133,6 +133,19 @@ int minutesLeft(Duration left) =>
 /// app would count as the second stop.
 const stopPrompt = 'Paused. To end, say stop again after Coach.';
 
+/// Said after the low tone, when something said to the app was not acted on.
+const askAgainPrompt = 'Say that again.';
+
+/// Said instead, the second time in a row.
+const commandsHint = 'Say next, back, repeat, skip, pause, resume or stop '
+    'after Coach. The earbud button works too.';
+
+/// How long the loop waits after asking, so the answer is not said over a clip.
+const _timeToAnswer = Duration(seconds: 4);
+
+/// How long a take held back as a command waits for the listener to act on it.
+const _listenerGrace = Duration(seconds: 1);
+
 /// The learner's time to make a first sound, counted from when the microphone
 /// records: with Bluetooth earbuds that is well after the clip has ended.
 const _timeToBegin = Duration(seconds: 7);
@@ -190,7 +203,7 @@ String scoringProblemPrompt(ScoringProblem problem) => switch (problem) {
 /// It runs either one pack in order, resuming where it was left, or a timed
 /// session over a list of sentences, in which each must be passed again and a
 /// skipped one is left for tomorrow.
-class SessionEngine {
+class SessionEngine implements SessionView {
   SessionEngine({
     required Pack pack,
     required this.player,
@@ -252,7 +265,8 @@ class SessionEngine {
   /// Null where nothing is kept about what was practised.
   final PracticeLog? practice;
 
-  /// Sounds the start of each recorded turn.
+  /// Sounds the start of each recorded turn, and ahead of the answer to a
+  /// spoken command; earbud presses are answered without them.
   final CueTones? tones;
 
   /// Null when the learner asked for no meanings.
@@ -367,6 +381,18 @@ class SessionEngine {
   }
 
   bool get _timeUp => _timeLeft == Duration.zero;
+
+  int _actions = 0;
+
+  @override
+  String get sentence => current.text;
+
+  @override
+  bool get paused => !_playing;
+
+  @override
+  int get actions => _actions;
+
   SessionState get state {
     final phase = _playing ? _phase : SessionPhase.paused;
     return SessionState(
@@ -401,7 +427,7 @@ class SessionEngine {
     }
     return SessionSummary(
       // A refusal part-way leaves the passes before it standing.
-      scored: _scoringOn || _passedNow.isNotEmpty,
+      scored: _scoringOn || _scores.isNotEmpty,
       passed: _passedNow.length,
       practised: _heard.length,
       skipped: _skippedNow.difference(_passedNow).length,
@@ -451,18 +477,24 @@ class SessionEngine {
     );
   }
 
-  Future<void> repeat() async {
+  /// [spoken] answers with a tone and words, for a learner who is using their
+  /// voice and cannot otherwise tell that they were heard.
+  Future<void> repeat({bool spoken = false}) async {
     if (_ended) return;
+    _actions++;
     _log('repeat index=$_index');
     final command = await _halt();
     _loops = 0;
-    _begin(command, null);
+    _begin(command, spoken ? 'Again.' : null, tone: _heardTone(spoken));
   }
 
-  /// [spoken] words the refusal for a learner who is using their voice.
+  /// [spoken] also words the refusal for a learner who is using their voice.
   /// Without scoring, moving on after a full play counts as a pass.
   Future<void> next({bool spoken = false}) async {
     if (_ended) return;
+    _actions++;
+    final tone = _heardTone(spoken);
+    var lead = spoken ? 'Next. ' : '';
     final confirmed = _skipPending;
     final command = await _halt();
     if (_locked) {
@@ -470,23 +502,27 @@ class SessionEngine {
         _log('next refused index=$_index not mastered');
         // Armed after _begin, which clears the flag for every other way of
         // starting.
-        if (_begin(command, spoken ? spokenSkipPrompt : _pressSkipPrompt)) {
+        final prompt = spoken ? spokenSkipPrompt : _pressSkipPrompt;
+        if (_begin(command, prompt, tone: tone)) {
           _skipPending = true;
         }
         return;
       }
       await _skipCurrent();
+      if (spoken) lead = 'Skipped. ';
     } else if (!_scoringOn && _heard.contains(_index)) {
       _pass();
     }
     if (!_last) {
       _practised.add(_index);
-      await _move(command, _index + 1, 'next');
+      await _move(command, _index + 1, 'next', lead: lead, tone: tone);
     } else if (_timed && (_scoringOn || _heard.contains(_index))) {
-      await _finish(command);
-    } else if (_timed || !_scoringOn || !await _revisit(command)) {
+      await _finish(command, lead, tone);
+    } else if (_timed ||
+        !_scoringOn ||
+        !await _revisit(command, lead: lead, tone: tone)) {
       _log('next blocked at last index=$_index');
-      _begin(command, 'Last sentence.');
+      _begin(command, 'Last sentence.', tone: tone);
     }
   }
 
@@ -496,20 +532,23 @@ class SessionEngine {
   /// it at the end; a timed session leaves it for tomorrow.
   Future<void> skip() async {
     if (_ended) return;
+    _actions++;
+    // Only a voice skips.
+    final tone = _heardTone(true);
     final command = await _halt();
     if (_last && !_timed && !_scoringOn) {
       _log('skip blocked at last index=$_index');
-      _begin(command, 'Last sentence.');
+      _begin(command, 'Last sentence.', tone: tone);
       return;
     }
     await _skipCurrent();
     const lead = 'Skipped. ';
     if (!_last) {
-      await _move(command, _index + 1, 'next', lead);
+      await _move(command, _index + 1, 'next', lead: lead, tone: tone);
     } else if (_timed) {
-      await _finish(command, lead);
-    } else if (!await _revisit(command, lead)) {
-      _begin(command, 'Last sentence.');
+      await _finish(command, lead, tone);
+    } else if (!await _revisit(command, lead: lead, tone: tone)) {
+      _begin(command, 'Last sentence.', tone: tone);
     }
   }
 
@@ -531,6 +570,7 @@ class SessionEngine {
   /// Says where the learner is, then carries on with the same sentence.
   Future<void> whereAmI() async {
     if (_ended) return;
+    _actions++;
     _log('where index=$_index');
     final command = await _halt();
     _begin(
@@ -538,6 +578,7 @@ class SessionEngine {
       _timed
           ? 'Sentence ${_index + 1}, ${pack.title}. ${_leftReport()}'
           : 'Sentence ${_index + 1} of ${_items.length}, ${pack.title}.',
+      tone: _heardTone(true),
     );
   }
 
@@ -546,9 +587,14 @@ class SessionEngine {
   /// practised.
   Future<void> howAmIDoing() async {
     if (_ended) return;
+    _actions++;
     _log('progress index=$_index');
     final command = await _halt();
-    _begin(command, _scoringOn ? _scoreReport() : _practiceReport());
+    _begin(
+      command,
+      _scoringOn ? _scoreReport() : _practiceReport(),
+      tone: _heardTone(true),
+    );
   }
 
   String _scoreReport() {
@@ -588,19 +634,28 @@ class SessionEngine {
     return '$minutes ${minutes == 1 ? 'minute' : 'minutes'} left.';
   }
 
-  Future<void> back() async {
+  Future<void> back({bool spoken = false}) async {
     if (_ended) return;
+    _actions++;
+    final tone = _heardTone(spoken);
     final command = await _halt();
     if (_index == 0) {
       _log('back blocked at first index=$_index');
-      _begin(command, 'First sentence.');
+      _begin(command, 'First sentence.', tone: tone);
       return;
     }
-    await _move(command, _index - 1, 'back');
+    await _move(
+      command,
+      _index - 1,
+      'back',
+      lead: spoken ? 'Back. ' : '',
+      tone: tone,
+    );
   }
 
   Future<void> pause() async {
     if (_ended) return;
+    _actions++;
     _stopAsked = false;
     _log('pause index=$_index');
     await _halt();
@@ -612,7 +667,7 @@ class SessionEngine {
   Future<void> pauseWithCue() async {
     if (_ended) return;
     await pause();
-    await speaker.speak('Paused.');
+    await _answerPaused('Paused.');
   }
 
   /// First "stop" pauses and says how to end; the second, while still paused
@@ -622,22 +677,80 @@ class SessionEngine {
   /// misheard "stop" then costs a pause, not the whole screen-off session.
   Future<bool> stopOrAsk() async {
     if (_ended) return false;
-    if (_stopAsked && !_playing) return true;
+    if (_stopAsked && !_playing) {
+      _actions++;
+      await _sound(CueTone.heard);
+      return true;
+    }
     await pause();
     _stopAsked = true;
-    await speaker.speak(stopPrompt);
+    await _answerPaused(stopPrompt);
     return false;
   }
 
-  Future<void> resume() async {
-    if (_playing || _ended) return;
+  Future<void> resume({bool spoken = false}) async {
+    if (_ended) return;
+    // A spoken "resume" while playing is answered too, from the clip's start.
+    if (_playing && !spoken) return;
+    _actions++;
     _log('resume index=$_index');
-    final command = _generation;
-    await speaker.stop();
-    _begin(command, null);
+    final int command;
+    if (_playing) {
+      command = await _halt();
+    } else {
+      command = _generation;
+      await speaker.stop();
+    }
+    _begin(command, spoken ? 'Going on.' : null, tone: _heardTone(spoken));
+  }
+
+  /// Something said to the app was noticed and not acted on: says so, and
+  /// gives [_timeToAnswer] before the loop goes on. [hint] names the commands
+  /// instead. A paused session stays paused, with any pending stop.
+  Future<void> askAgain({bool hint = false}) async {
+    if (_stopped || _ended) return;
+    _log('ask again index=$_index hint=$hint');
+    final prompt = hint ? commandsHint : askAgainPrompt;
+    if (!_playing) {
+      final command = _generation;
+      await speaker.stop();
+      await _answerPaused(prompt, tone: CueTone.notHeard, command: command);
+      return;
+    }
+    // A miss is no command, so a refused next still waits for its second.
+    final skipPending = _skipPending;
+    final command = await _halt();
+    if (_begin(
+      command,
+      prompt,
+      tone: CueTone.notHeard,
+      rest: hint ? Duration.zero : _timeToAnswer,
+    )) {
+      _skipPending = skipPending;
+    }
+  }
+
+  CueTone? _heardTone(bool spoken) => spoken ? CueTone.heard : null;
+
+  Future<void> _sound(CueTone tone) async {
+    _log('tone ${tone.name}');
+    await tones?.play(tone);
+  }
+
+  /// A tone and words that leave the session paused, unless another command
+  /// arrives during the tone.
+  Future<void> _answerPaused(
+    String words, {
+    CueTone tone = CueTone.heard,
+    int? command,
+  }) async {
+    final since = command ?? _generation;
+    await _sound(tone);
+    if (since == _generation) await speaker.speak(words);
   }
 
   Future<void> stop() async {
+    _actions++;
     _log('stop index=$_index');
     _stopped = true;
     await _halt();
@@ -649,13 +762,14 @@ class SessionEngine {
   Future<void> _move(
     int command,
     int to,
-    String why, [
+    String why, {
     String lead = '',
+    CueTone? tone,
     AttemptResult? result,
-  ]) async {
+  }) async {
     // Out of time, no new sentence is started.
     if (_timed && _timeUp) {
-      await _finish(command, lead);
+      await _finish(command, lead, tone);
       return;
     }
     _index = to;
@@ -665,7 +779,8 @@ class SessionEngine {
     _markNew();
     if (!_timed) await store.saveIndex(pack.id, _index);
     _log('$why index=$_index');
-    _begin(command, '${lead}Sentence ${_index + 1}.', result);
+    _begin(command, '${lead}Sentence ${_index + 1}.',
+        tone: tone, result: result);
   }
 
   void _markNew() {
@@ -674,7 +789,7 @@ class SessionEngine {
 
   /// Ends a timed session: says [lead], the last verdict, then publishes
   /// [SessionState.over] for the caller to say the result.
-  Future<void> _finish(int command, [String lead = '']) async {
+  Future<void> _finish(int command, [String lead = '', CueTone? tone]) async {
     if (_stopped || command != _generation) {
       _emit();
       return;
@@ -685,6 +800,7 @@ class SessionEngine {
     _generation++;
     _time.stop();
     await _releaseMic();
+    if (tone != null) await _sound(tone);
     if (lead.isNotEmpty) await speaker.speak(lead.trim());
     if (_stopped) return;
     _playing = false;
@@ -694,10 +810,11 @@ class SessionEngine {
 
   /// Goes back to the first skipped sentence; false when none is left.
   Future<bool> _revisit(
-    int command, [
+    int command, {
     String lead = '',
+    CueTone? tone,
     AttemptResult? result,
-  ]) async {
+  }) async {
     final skipped = [
       for (var i = 0; i < pack.sentences.length; i++)
         if (_mastery[pack.sentences[i].id] == Mastery.skipped) i,
@@ -708,8 +825,9 @@ class SessionEngine {
       command,
       skipped.first,
       'revisit',
-      '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
-      result,
+      lead: '${lead}You skipped $n ${n == 1 ? 'sentence' : 'sentences'}. ',
+      tone: tone,
+      result: result,
     );
     return true;
   }
@@ -756,7 +874,13 @@ class SessionEngine {
 
   /// Starts looping, unless another command has arrived since [command]: a
   /// pause that came during a wait must stay in force.
-  bool _begin(int command, String? cue, [AttemptResult? result]) {
+  bool _begin(
+    int command,
+    String? cue, {
+    CueTone? tone,
+    Duration rest = Duration.zero,
+    AttemptResult? result,
+  }) {
     if (_stopped || command != _generation) {
       _emit();
       return false;
@@ -772,17 +896,27 @@ class SessionEngine {
     _slow = false;
     _warmUp = false;
     _emit();
-    unawaited(_run(generation, cue));
+    unawaited(_run(generation, cue, tone, rest));
     return true;
   }
 
-  Future<void> _run(int generation, String? cue) async {
+  Future<void> _run(
+    int generation,
+    String? cue,
+    CueTone? tone,
+    Duration rest,
+  ) async {
     bool live() => generation == _generation;
+    if (tone != null) {
+      await _sound(tone);
+      if (!live()) return;
+    }
     if (cue != null) {
       _log('cue "$cue"');
       await speaker.speak(cue);
       if (live()) _log('cue spoken "$cue"');
     }
+    if (rest > Duration.zero && live()) await Future<void>.delayed(rest);
     while (live()) {
       final refusal = _scoringOff;
       if (_refusalOwed && refusal != null) {
@@ -868,6 +1002,7 @@ class SessionEngine {
     // Replaying after an interruption would sound out of the phone speaker;
     // wait for the learner to resume instead.
     _log('interrupted index=$_index');
+    _actions++;
     _generation++;
     _playing = false;
     _time.stop();
@@ -1100,6 +1235,15 @@ class SessionEngine {
       _log('attempt recorded index=$_index bytes=${take?.length ?? 0}');
       if (!spoke || take == null) throw const AttemptNotHeard();
       wav = take;
+      final held = await s?.holdsCommand?.call(wav, sentence) ?? false;
+      if (!live()) return true;
+      if (held) {
+        _log('take held back, said to the app index=$_index');
+        // The listener hears it too, and its command supersedes this loop.
+        await Future<void>.delayed(_listenerGrace);
+        if (live()) await askAgain();
+        return true;
+      }
       marks = await s?.scorer.score(sentence, wav);
     } on AttemptNotHeard {
       _log('attempt not heard index=$_index');
@@ -1187,7 +1331,7 @@ class SessionEngine {
     final lead = 'Score $overall. Passed. ';
     final ahead = _nextOpen(_index);
     if (ahead != null) {
-      await _move(generation, ahead, 'passed', lead, result);
+      await _move(generation, ahead, 'passed', lead: lead, result: result);
       return true;
     }
     if (_timed) {
@@ -1195,7 +1339,7 @@ class SessionEngine {
       return true;
     }
     // The end of the pack: go back for the sentences that were skipped.
-    if (await _revisit(generation, lead, result)) return true;
+    if (await _revisit(generation, lead: lead, result: result)) return true;
     _log('pack finished index=$_index');
     final finished = ++_generation;
     _playing = false;
@@ -1219,11 +1363,6 @@ class SessionEngine {
       if (open) return i;
     }
     return null;
-  }
-
-  Future<void> _sound(CueTone tone) async {
-    _log('tone ${tone.name}');
-    await tones?.play(tone);
   }
 
   void _setPhase(

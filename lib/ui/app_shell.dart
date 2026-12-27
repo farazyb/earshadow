@@ -41,6 +41,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   static const _minutesKey = 'today.minutes';
 
   late final _masteryStore = PrefsMasteryStore(widget.services.prefs);
+  late final _progress = PrefsProgressStore(widget.services.prefs);
   late final _server = ServiceSettings(widget.services.prefs);
   late final _meaning = MeaningSettings(widget.services.prefs);
   late final _book = ReviewBook(widget.services.prefs, mastery: _masteryStore);

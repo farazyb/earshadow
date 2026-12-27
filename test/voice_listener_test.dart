@@ -9,7 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:screenless_shadowing/audio/app_voice.dart';
 import 'package:screenless_shadowing/audio/voice_listener.dart';
+import 'package:screenless_shadowing/engine/ports.dart';
 import 'package:screenless_shadowing/voice/voice_command.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
@@ -63,6 +65,16 @@ class _Mic {
   }
 }
 
+/// A session on a sentence that shares no words with the commands.
+class _Session implements SessionView {
+  @override
+  String get sentence => 'The shop closes at six.';
+  @override
+  bool get paused => false;
+  @override
+  int get actions => 0;
+}
+
 /// The folder of the speech library for the computer the test runs on.
 String _libraryFolder() {
   final system = Platform.operatingSystem;
@@ -101,7 +113,7 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     PathProviderPlatform.instance = _Folders(dir.path);
     mic = _Mic();
-    listener = SherpaCommandListener();
+    listener = SherpaCommandListener(session: _Session(), appVoice: AppVoice());
     await listener.start();
     heard = [];
     listener.commands.listen(heard.add);

@@ -39,17 +39,17 @@ Future<void> applyVoiceCommand(
 }) {
   switch (command) {
     case VoiceCommand.repeat:
-      return engine.repeat();
+      return engine.repeat(spoken: true);
     case VoiceCommand.next:
       return engine.next(spoken: true);
     case VoiceCommand.back:
-      return engine.back();
+      return engine.back(spoken: true);
     case VoiceCommand.skip:
       return engine.skip();
     case VoiceCommand.pause:
       return engine.pauseWithCue();
     case VoiceCommand.resume:
-      return engine.resume();
+      return engine.resume(spoken: true);
     case VoiceCommand.stop:
       return _stopTwice(engine, stop);
     case VoiceCommand.whereAmI:

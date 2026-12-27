@@ -50,11 +50,19 @@ class SessionLauncher implements SessionControl {
   /// until it is disposed.
   final _microphone = AudioRecorder();
 
-  final _tones = AssetCueTones(log: (m) => debugPrint('[session] $m'));
+  /// The app's own sounds, which the listener must not take for the learner.
+  static final _appVoice = AppVoice();
+  final _tones = AssetCueTones(
+    _appVoice,
+    log: (m) => debugPrint('[voice] $m'),
+  );
 
   /// The one speech engine of the app: session cues and the service's spoken
   /// status share it so their lines queue instead of cutting each other off.
-  late final speaker = QueuedCueSpeaker(_voice);
+  final _voice = TtsCueSpeaker();
+  late final speaker = QueuedCueSpeaker(
+    AnnouncedSpeaker(_voice, _appVoice),
+  );
 
   /// Shared with the screens, so that a download is asked for once.
   late final meaningModels = MeaningModels(
@@ -148,6 +156,8 @@ class SessionLauncher implements SessionControl {
       _handler = handler;
       if (stale()) return;
       await _player.stop();
+      // Made once the engine is, which it listens for.
+      late final SherpaCommandListener listener;
       final mastery = PrefsMasteryStore(prefs);
       final store = PrefsProgressStore(prefs);
       final scoring = settings.active
@@ -160,6 +170,8 @@ class SessionLauncher implements SessionControl {
               ),
               mastery: mastery,
               passScore: settings.passScore,
+              holdsCommand: (wav, sentence) =>
+                  listener.holdsCommand(wav, sentence.text),
             )
           : null;
       final hearYourself =
@@ -218,7 +230,9 @@ class SessionLauncher implements SessionControl {
           log: log,
         );
       }
-      final listener = SherpaCommandListener(
+      listener = SherpaCommandListener(
+        session: engine,
+        appVoice: _appVoice,
         log: (m) => debugPrint('[voice] $m'),
       );
       handler.onSpokenStop = _spokenStop;

@@ -13,9 +13,9 @@
 # shortcut's intent, turns the screen off and forces Doze, then:
 #   1. checks the foreground service carries the microphone type,
 #   2. plays speech that has command words but no wake word and expects no
-#      command to be heard,
+#      command to be heard and nothing to be asked again,
 #   3. plays "Coach <command>" for all nine commands in two voices and expects
-#      each to be heard once and to act on the session,
+#      each to be heard once, to get one rising tone and to act on the session,
 #   4. pauses by voice, uses the shortcut to resume, and stops by voice, which
 #      takes two stops: the first only pauses.
 #
@@ -67,7 +67,8 @@ shortcut() {
 # into the state that command already changed and hide what was misheard.
 say() {
   local wav="$1" keyword="$2" effect="$3"
-  local heard_before any_before effect_before
+  local heard_before any_before effect_before tones_before
+  tones_before="$(count 'tone heard')"
   heard_before="$(count "voice heard $keyword")"
   any_before="$(count 'voice heard')"
   effect_before="$(count "$effect")"
@@ -88,7 +89,10 @@ say() {
     || fail "$wav: expected $keyword once, heard $any command(s): $(flog | grep 'voice heard' | tail -n "$any" | tr '\n' ' ')"
   [ "$(count "$effect")" -gt "$effect_before" ] \
     || fail "$wav: $keyword was heard but '$effect' never appeared in the session log"
-  pass "$wav -> $keyword -> '$effect'"
+  [ "$(count 'tone heard')" = $((tones_before + 1)) ] \
+    || fail "$wav: $keyword did not get exactly one rising tone"
+  [ "$(count 'tone failed')" = 0 ] || fail "a tone could not be played"
+  pass "$wav -> $keyword -> tone, '$effect'"
 }
 
 # Waits for the next attempt to start recording, so that what is played next is
@@ -212,6 +216,9 @@ adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml > "$OUT/pr
 grep 'mastery.skipped' "$OUT/preferences.xml" | grep 's001' | grep -q 's002' \
   || fail "the two skipped sentences are not stored as skipped"
 pass "a spoken skip moved at once, and both skipped sentences are stored as skipped"
+# The progress report is still being spoken, and on a loudspeaker the app
+# ignores what overlaps its own voice.
+sleep 8
 else
 # Speech with command words but no wake word must change nothing. The decoy
 # sentences are played at all three rates in both voices, twice, because the
@@ -219,6 +226,7 @@ else
 # something only when "voice ignored" lines show how often the utterance gate
 # turned a match away.
 HEARD_BEFORE="$(count 'voice heard')"
+ASKED_BEFORE="$(count 'voice asks again')"
 IGNORED_BEFORE="$(count 'voice ignored')"
 python "$HERE/inject_speech.py"   "$SPEECH/bare_next__${A}_r0.wav" "$SPEECH/bare_stop__${A}_r0.wav"   "$SPEECH/bare_next__${B}_r0.wav" "$SPEECH/bare_stop__${B}_r0.wav"
 for round in 1 2; do
@@ -234,6 +242,8 @@ sleep 3
 [ "$(count 'voice heard')" = "$HEARD_BEFORE" ]   || fail "a command was heard in speech without the wake word: $(flog | grep 'voice heard' | tail -3)"
 IGNORED=$(( $(count 'voice ignored') - IGNORED_BEFORE ))
 echo "decoy matches the utterance gate rejected: $IGNORED (0 means the spotter never matched a decoy)" | tee -a "$OUT/result.txt"
+[ "$(count 'voice asks again')" = "$ASKED_BEFORE" ] \
+  || fail "the app asked to hear again after speech that was not for it: $(flog | grep -E 'stretch ms=|asks again' | tail -4)"
 pass "command words said in sentences, without the wake word, triggered nothing"
 
 say coach_next__${A}_r0.wav coach_next 'next index=1'

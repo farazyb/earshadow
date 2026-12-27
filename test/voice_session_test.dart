@@ -4,7 +4,9 @@
 // and turns the microphone off, and a microphone that cannot open leaves the
 // session playing without voice control. The app closes after a spoken stop
 // because audio_service keeps its microphone-type foreground service until the
-// activity is gone (seen on the emulator).
+// activity is gone (seen on the emulator). Speech the listener noticed and
+// could not act on is asked for again, and a listener that hears less than it
+// can says so ("the learner can tell when one was not heard").
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
@@ -15,10 +17,10 @@ import 'package:screenless_shadowing/voice/voice_command.dart';
 
 import 'support/fakes.dart';
 
-SessionEngine _engine() => SessionEngine(
+SessionEngine _engine([FakeSpeaker? speaker]) => SessionEngine(
       pack: threeSentencePack(),
       player: FakePlayer(),
-      speaker: FakeSpeaker(),
+      speaker: speaker ?? FakeSpeaker(),
       store: MemoryStore(),
     );
 
@@ -124,6 +126,40 @@ void main() {
     expect(problem, isNot(contains('Bad state')));
     expect(listener.stops, 1, reason: 'a failed start must release the spotter');
     expect(engine.playing, isTrue);
+    await handler.stop();
+  });
+
+  test('speech the listener could not make out is asked for again', () {
+    fakeAsync((async) {
+      final handler = SessionHandler();
+      final speaker = FakeSpeaker();
+      final engine = _engine(speaker);
+      final listener = FakeListener();
+      handler.attach(engine);
+      engine.start();
+      handler.listenTo(listener);
+      async.elapse(const Duration(seconds: 3));
+
+      listener.miss();
+      async.elapse(const Duration(seconds: 1));
+      expect(speaker.spoken.last, askAgainPrompt);
+
+      listener.miss(hint: true);
+      async.elapse(const Duration(seconds: 1));
+      expect(speaker.spoken.last, commandsHint);
+    });
+  });
+
+  test('a listener without its second half says so when it starts', () async {
+    final handler = SessionHandler();
+    final engine = _engine();
+    await handler.attach(engine);
+    await engine.start();
+
+    final listener = FakeListener(notice: 'Commands are heard less often.');
+
+    expect(await handler.listenTo(listener), 'Commands are heard less often.');
+    expect(listener.listening, isTrue);
     await handler.stop();
   });
 }

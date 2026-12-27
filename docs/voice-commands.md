@@ -5,7 +5,26 @@ by one command: repeat, next, back, skip, pause, resume, stop, where am I, how
 am I doing. A command word without the wake word does nothing, so sentence
 words such as "next" do not trigger anything while the learner shadows.
 
+## What the learner hears
+
+A command said aloud is answered with a short rising tone and then words:
+"Next. Sentence 3.", "Back. Sentence 2.", "Skipped. Sentence 4.", "Again.",
+"Going on." or "Paused." Where am I, how am I doing and stop keep their words,
+behind the same tone. Next on a sentence not passed still refuses once. Earbud
+presses are answered as before, without the tone.
+
+Speech that was noticed and not acted on gets a low tone and "Say that again."
+The loop then waits four seconds, and in the four seconds after the app has
+finished asking, a command counts without "Coach". The second miss in a row
+says instead: "Say next, back, repeat, skip, pause, resume or stop after Coach.
+The earbud button works too." A paused session stays paused, and while it is
+paused any short speech that is not understood is asked for again.
+
 ## How it works
+
+Two listeners share the microphone. The keyword spotter hears a command as it
+is said. A second, slower speech recogniser writes down the short speech the
+spotter did not act on, which catches many more voices and accents.
 
 - `lib/audio/voice_listener.dart` records 16 kHz mono microphone audio and
   feeds it to sherpa-onnx's keyword spotter (zipformer gigaspeech 3.3M, int8,
@@ -47,16 +66,73 @@ words such as "next" do not trigger anything while the learner shadows.
 - The home-screen shortcut "Start shadowing" starts a session, or resumes a
   paused one.
 
+## The second listener
+
+`lib/voice/command_ear.dart` holds the rules; `lib/voice/sound_match.dart`
+matches the recogniser's text.
+
+- The recogniser is Moonshine base English (int8, MIT licence) through
+  sherpa-onnx, in its own isolate. It reads speech of at most 4 s followed by
+  0.5 s of quiet, with 0.3 s kept before and 0.4 s after, at a standard
+  loudness. A spotter match the gate turns away is read too, not dropped.
+- Its text is matched by how it sounds: it must begin with a k sound, sit
+  within 0.34 of a command and at least 0.05 closer to it than to the next.
+  "Couch pulse" and "Coach Paul's" are both pause. The wake word alone is a
+  miss.
+- Text that sounds more like the sentence being practised than like a command
+  is the learner's try: no command, and nothing is asked again.
+- One stretch of speech gives at most one command, whichever listener finds it.
+  The same command begun before the app started answering the first is dropped.
+- A command does not act more than 2.5 s after its speech ended, or once
+  another command, press or pause came after it; the app asks again.
+- On the phone's own speaker, speech that overlaps the app's voice or tones is
+  ignored. On earbuds the microphone does not hear them.
+- Debug builds, and builds made with `--dart-define=TRIAL=true`, log each
+  stretch: length, peak, what the spotter and the recogniser made of it, the
+  decision and the time until the answer began. No sound is kept.
+
+### Its model
+
+The model is not in git: one of its files is over GitHub's size limit. Run
+`python tool/fetch_voice_model.py` once before building; it downloads about
+290 MB from sherpa-onnx's releases, checks every file's SHA-256 and writes them
+to `assets/second_listener/`. `--tiny` fetches the smaller, less accurate tiny
+model (about 125 MB) for a phone on which the base model takes more than about
+0.8 s to answer. A build without the files uses the spotter alone and says so.
+
+### Measured on recordings
+
+`tool/make_replay_set.py` builds a test set from recorded phrases, and
+`dart run tool/replay_voice.dart <set-dir>` replays it through the app's own
+listener (Linux x64). On 216 commands spoken by synthetic voices with varied
+accents, over hiss as loud as a quiet room's, the spotter and the second
+listener together gave:
+
+| Condition | Right | Wrong | Asked again | Nothing |
+| --- | --- | --- | --- | --- |
+| Clear | 188 | 5 | 6 | 17 |
+| 0.4 s pause after "Coach" | 189 | 8 | 6 | 13 |
+| 1.2 s pause after "Coach" | 111 | 2 | 49 | 54 |
+| Very quiet | 162 | 8 | 18 | 28 |
+| Loud hiss | 134 | 11 | 34 | 37 |
+
+All 27 commands in American voices were right. 270 sentences said while each
+was the one being practised, and the bundled and everyday packs' clips, gave no
+command and nothing asked again; the same sentences as unrelated talk were
+asked again once. No person's voice is in these recordings, and the phone's
+speed and battery use have not been measured.
+
 ## With scoring on
 
 Hear yourself records its turns the same way, so what follows about a command said during a take holds there too.
 
 Commands work while an attempt is being recorded: the listener and the attempt
 recorder each open the microphone. A command heard during a take throws the
-take away unsent. The command words can still reach the scoring service: when
-the spotter misses them or the gate turns them away they are scored as part of
-the attempt, and when the take reaches its length limit while they are still
-being said it is sent and only its score is dropped.
+take away unsent. A take of 4 s of speech or less is also read by the second
+recogniser before it is sent, and one that holds a command is neither uploaded
+nor scored. Command words can still reach the scoring service inside a longer
+take, when neither listener makes them out, or in a build without the second
+recogniser's model.
 
 - "Coach, next" on a sentence not passed is held back like a pressed next. The
   phone says "Not mastered yet. To skip, say next again after Coach.", and a
@@ -115,7 +191,9 @@ them as a false trigger. Both tools need nothing from the phone.
 the emulator's microphone (`tool/inject_speech.py`, emulator started with
 `-grpc 8554 -grpc-use-token`; set `EMULATOR_GRPC_PORT` and `ANDROID_SERIAL` for
 another port or emulator) and checks every command, the shortcut and the spoken
-stop. It plays
+stop. Each command must
+get one rising tone, and the sentences without the wake word must be neither
+obeyed nor asked about. It plays
 the decoy sentences twice and writes how many matches the gate rejected to
 `result.txt`: a clean run with a count of 0 proves only that the spotter missed
 the decoy, not that the gate worked; the gate is proven by

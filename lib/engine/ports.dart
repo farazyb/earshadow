@@ -161,6 +161,7 @@ class Scoring {
     required this.scorer,
     required this.mastery,
     this.passScore = 70,
+    this.holdsCommand,
   });
 
   final AttemptRecorder recorder;
@@ -169,6 +170,10 @@ class Scoring {
 
   /// Lowest overall score that passes a sentence.
   final int passScore;
+
+  /// Whether a recorded take is in fact something said to the app, checked on
+  /// the phone so that a command is never sent or scored.
+  final Future<bool> Function(List<int> wav, Sentence sentence)? holdsCommand;
 }
 
 /// Hears what was practised, for the review schedule and the history. Every
@@ -195,21 +200,42 @@ abstract class PracticeLog {
 }
 
 /// Listens to the microphone for the wake word followed by a command.
-/// [commands] emits once per spoken command; [start] throws when the
-/// microphone cannot be used.
+/// [commands] emits once per spoken command to act on. [misses] emits when
+/// something said to the app was not acted on, true when it was the second in
+/// a row. [start] throws when the microphone cannot be used.
 abstract class CommandListener {
   Stream<VoiceCommand> get commands;
 
   /// While true, nothing heard becomes a command, then or later.
   set deaf(bool value);
+  Stream<bool> get misses;
+
+  /// Why the started listener hears less than it can, if it does.
+  String? get notice;
   Future<void> start();
   Future<void> stop();
+}
+
+/// What the listener needs to know about the session it listens for.
+abstract class SessionView {
+  /// The text of the sentence being practised.
+  String get sentence;
+  bool get paused;
+
+  /// Goes up with every command, press and pause.
+  int get actions;
 }
 
 /// The short sounds of the app.
 enum CueTone {
   /// The learner is now recorded.
   yourTurn,
+
+  /// A spoken command was heard.
+  heard,
+
+  /// Something said to the app was not understood or came too late.
+  notHeard,
 }
 
 abstract class CueTones {

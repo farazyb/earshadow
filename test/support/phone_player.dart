@@ -30,6 +30,9 @@ class PhonePlayer extends JustAudioPlatform {
   /// What the file held each time a try was loaded.
   final loaded = <List<int>>[];
   final firstTry = Completer<List<int>>();
+
+  /// Done once something is playing, so that a test can end it.
+  final firstPlay = Completer<void>();
   var playsThrough = false;
   var plays = 0;
 
@@ -117,6 +120,7 @@ class PhoneAudio extends AudioPlayerPlatform {
   Future<PlayResponse> play(PlayRequest request) async {
     phone.plays++;
     final playing = _playing = Completer<void>();
+    if (!phone.firstPlay.isCompleted) phone.firstPlay.complete();
     if (phone.playsThrough) scheduleMicrotask(finish);
     await playing.future;
     return PlayResponse();

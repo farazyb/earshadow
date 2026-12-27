@@ -12,10 +12,6 @@ import 'package:screenless_shadowing/audio/adapters.dart';
 
 import 'support/phone_player.dart';
 
-/// Lets the player's own streams and the folder catch up.
-Future<void> _settle() =>
-    Future<void>.delayed(const Duration(milliseconds: 50));
-
 /// A voice saying "Coach, back", recorded as a take is.
 final _take = File(
   'test/fixtures/voice/coach_back__david_r0.wav',
@@ -41,7 +37,7 @@ void main() {
 
   test('the take plays to its end and no file of it is left', () async {
     final playing = player.playRecording(_take);
-    await _settle();
+    await phone.firstPlay.future;
     expect(phone.loaded, [_take]);
     expect(files(), hasLength(1));
 
@@ -53,7 +49,7 @@ void main() {
 
   test('stop ends the playback and deletes the take at once', () async {
     final playing = player.playRecording(_take);
-    await _settle();
+    await phone.firstPlay.future;
 
     await player.stop();
 
@@ -68,7 +64,6 @@ void main() {
     await player.stop();
 
     expect(await playing, isFalse);
-    await _settle();
     expect(phone.loaded, isEmpty);
     expect(phone.plays, 0);
     expect(files(), isEmpty);
@@ -77,7 +72,7 @@ void main() {
   test('stop deletes the take even when the playback does not end', () async {
     phone.playOutlivesStop = true;
     final playing = player.playRecording(_take);
-    await _settle();
+    await phone.firstPlay.future;
     expect(files(), hasLength(1));
 
     await player.stop();
@@ -89,20 +84,19 @@ void main() {
   test('a stop while the take is loading keeps it from being played', () async {
     phone.loadGate = Completer<void>();
     final playing = player.playRecording(_take);
-    await _settle();
+    await phone.firstTry.future;
 
     await player.stop();
     phone.loadGate!.complete();
 
     expect(await playing, isFalse);
-    await _settle();
     expect(phone.plays, 0);
     expect(files(), isEmpty);
   });
 
   test('a playback cut short says so and leaves no file', () async {
     final playing = player.playRecording(_take);
-    await _settle();
+    await phone.firstPlay.future;
 
     phone.current!.stopped();
 
@@ -141,7 +135,7 @@ void main() {
     await MicAttemptRecorder(tempDir: dir).start();
     phone.loadGate = Completer<void>();
     unawaited(player.playRecording(_take));
-    await _settle();
+    await phone.firstTry.future;
     expect(files(), hasLength(2));
 
     await forgetLeftTries(dir);

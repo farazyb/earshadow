@@ -34,6 +34,7 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   /// Whether the try now playing can reach the microphone.
   bool _covered = false;
   StreamSubscription<VoiceCommand>? _voice;
+  StreamSubscription<bool>? _misses;
 
   SessionEngine get engine => _engine!;
   bool get hasSession => _engine != null;
@@ -50,10 +51,12 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   /// has started: the microphone must open once the foreground service is up,
   /// or Android silences it as soon as the screen turns off. A listener that
   /// cannot start leaves the session running without voice control and the
-  /// reason is returned, so the Session screen can show it.
+  /// reason is returned, so the session screen can show it. So is the notice of
+  /// one that started but hears less than it can.
   Future<String?> listenTo(CommandListener listener) async {
     final engine = _engine;
     unawaited(_voice?.cancel());
+    unawaited(_misses?.cancel());
     await _listener?.stop();
     _listener = null;
     try {
@@ -71,7 +74,10 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
     }
     _listener = listener..deaf = _covered;
     _voice = listener.commands.listen(_onVoice);
-    return null;
+    _misses = listener.misses.listen(
+      (hint) => unawaited(_engine?.askAgain(hint: hint)),
+    );
+    return listener.notice;
   }
 
   /// With earbuds the try goes into the ear, out of the microphone's reach, and
@@ -100,6 +106,8 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
     // only after the event handler returns, which would wait on itself.
     unawaited(_voice?.cancel());
     _voice = null;
+    unawaited(_misses?.cancel());
+    _misses = null;
     await _subscription?.cancel();
     _subscription = null;
     final engine = _engine;
