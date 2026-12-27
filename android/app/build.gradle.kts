@@ -62,3 +62,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // SessionServiceEnd sees AudioService's supertype; the version is the
+    // one audio_service builds against.
+    implementation("androidx.media:media:1.7.0")
+}

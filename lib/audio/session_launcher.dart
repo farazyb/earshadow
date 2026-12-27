@@ -210,7 +210,7 @@ class SessionLauncher implements SessionControl {
         final list = items ?? book.ready(packs).inOrder;
         if (list.isEmpty) {
           _status.value = const NoSession();
-          await handler.stop();
+          await handler.close();
           await speaker.speak(nothingDue);
           return;
         }
@@ -235,22 +235,21 @@ class SessionLauncher implements SessionControl {
         appVoice: _appVoice,
         log: (m) => debugPrint('[voice] $m'),
       );
-      handler.onSpokenStop = _spokenStop;
+      handler.onSpokenStop = _finish;
+      handler.onStopRequested = stop;
       await handler.attach(engine);
       if (stale()) {
         // With a newer session starting, only this engine must go.
         if (_status.value is SessionRunning) {
           await engine.stop();
         } else {
-          await handler.stop();
+          await handler.close();
         }
         return;
       }
       _engine = engine;
       _states = engine.states.listen(
         (state) => _onState(pack, state),
-        // The system can stop the handler itself, as when its notification is
-        // dismissed.
         onDone: () {
           if (identical(engine, _engine)) _end();
         },
@@ -271,7 +270,7 @@ class SessionLauncher implements SessionControl {
       if (!stale()) {
         _end();
         _status.value = const NoSession();
-        await _handler?.stop();
+        await _handler?.close();
       }
       rethrow;
     }
@@ -285,20 +284,8 @@ class SessionLauncher implements SessionControl {
       state: state,
       voiceProblem: running.voiceProblem,
     );
-    if (state.over) unawaited(_timeOver());
-  }
-
-  /// A timed session ran out. The result is said while the service is still
-  /// up, so that it is heard with the screen off; the app stays open to show
-  /// it.
-  Future<void> _timeOver() async {
-    final ended = _end();
-    final generation = _generation;
-    await _handler?.detach();
-    if (ended != null && generation == _generation) {
-      await speaker.speak(spokenResult(ended.summary, ended.practised));
-    }
-    if (generation == _generation) await _handler?.stop();
+    // A timed session ran out; the app stays open to show the result.
+    if (state.over) unawaited(_finish());
   }
 
   /// Takes the session off the screens at once and returns its result; null
@@ -321,24 +308,21 @@ class SessionLauncher implements SessionControl {
   }
 
   @override
-  Future<void> stop() async {
-    final ended = _end();
-    final generation = _generation;
-    await _handler?.stop();
-    if (ended != null && generation == _generation) {
-      await speaker.speak(spokenResult(ended.summary, ended.practised));
-    }
-  }
+  Future<void> stop() => _finish();
 
-  /// The farewell of a spoken stop, said before the app closes.
-  Future<bool> _spokenStop() async {
+  /// The one way a session ends. The result is said while the service is
+  /// still up, so that it is heard whole with the screen off. False when a
+  /// new session or a dismissal took over meanwhile.
+  Future<bool> _finish() async {
     final ended = _end();
     final generation = _generation;
     await _handler?.detach();
     if (ended != null && generation == _generation) {
       await speaker.speak(spokenResult(ended.summary, ended.practised));
     }
-    return generation == _generation;
+    if (generation != _generation) return false;
+    await _handler?.close();
+    return true;
   }
 
   @override
@@ -363,6 +347,6 @@ class SessionLauncher implements SessionControl {
     _generation++;
     _status.value = const NoSession();
     final handler = _handler;
-    if (handler != null && !handler.hasSession) unawaited(handler.stop());
+    if (handler != null && !handler.hasSession) unawaited(handler.close());
   }
 }

@@ -25,6 +25,9 @@ SessionEngine _engine([FakeSpeaker? speaker]) => SessionEngine(
     );
 
 void main() {
+  // A session's end asks the phone to drop its service.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('a spoken command reaches the running session', () {
     fakeAsync((async) {
       final handler = SessionHandler();
@@ -47,7 +50,11 @@ void main() {
   // finishes under fakeAsync (cause not found), but finishes in real time.
   test('a second spoken stop ends the session, the microphone and the app', () async {
     var appClosed = false;
-    final handler = SessionHandler(closeApp: () async => appClosed = true);
+    var serviceEnded = false;
+    final handler = SessionHandler(
+      closeApp: () async => appClosed = true,
+      endService: () async => serviceEnded = true,
+    );
     final engine = _engine();
     final listener = FakeListener();
     await handler.attach(engine);
@@ -65,6 +72,7 @@ void main() {
     expect(listener.listening, isFalse);
     expect(handler.hasSession, isFalse);
     expect(appClosed, isTrue);
+    expect(serviceEnded, isTrue);
   });
 
   test('a spoken stop waits for the farewell, and a new session keeps the app',

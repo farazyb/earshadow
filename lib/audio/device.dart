@@ -16,6 +16,16 @@ class Device {
     }
   }
 
+  /// Takes the session service out of the foreground, removes its
+  /// notification and stops it.
+  Future<void> endService() async {
+    try {
+      await _channel.invokeMethod<void>('endService');
+    } on MissingPluginException {
+      // Not on Android.
+    }
+  }
+
   /// Puts the app behind the others, as the home button does.
   Future<void> moveToBack() => _channel.invokeMethod<void>('moveToBack');
 }

@@ -17,7 +17,9 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   SessionHandler({
     Future<void> Function()? closeApp,
     Future<bool?> Function()? earbudsConnected,
-  }) : _closeApp = closeApp ?? SystemNavigator.pop,
+    Future<void> Function()? endService,
+  }) : _endService = endService ?? Device().endService,
+       _closeApp = closeApp ?? SystemNavigator.pop,
        _earbudsConnected = earbudsConnected ?? Device().earbudsConnected {
     _presses = MultiPressDetector(onCommand: _onPress);
   }
@@ -29,6 +31,7 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   StreamSubscription<SessionState>? _subscription;
   final Future<void> Function() _closeApp;
   final Future<bool?> Function() _earbudsConnected;
+  final Future<void> Function() _endService;
   CommandListener? _listener;
 
   /// Whether the try now playing can reach the microphone.
@@ -129,14 +132,14 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   /// started meanwhile and the app must stay.
   Future<bool> Function()? onSpokenStop;
 
-  // audio_service keeps its foreground service, with the microphone type and
-  // a notification, for as long as the activity is alive, because the activity
-  // holds the service bound. Closing the app is what ends the service after
-  // a spoken stop, when nobody is looking at the screen to tap Stop.
+  /// Ends the session as the app's own Stop does, for a stop the system asks
+  /// for, as when the notification is swiped away.
+  Future<void> Function()? onStopRequested;
+
   Future<void> _stopAndClose() async {
     final farewell = onSpokenStop;
     if (farewell != null && !await farewell()) return;
-    await stop();
+    await close();
     await _closeApp();
   }
 
@@ -231,7 +234,26 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
 
   @override
   Future<void> stop() async {
+    final requested = onStopRequested;
+    if (requested != null && hasSession) return requested();
+    await close();
+  }
+
+  /// Ends the session and the foreground service with its notification.
+  Future<void> close() async {
     await _detach();
-    await super.stop();
+    _published = null;
+    // `playing` must drop, or the next session's start is no change to
+    // audio_service and it never returns to the foreground.
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [],
+        playing: false,
+        processingState: AudioProcessingState.idle,
+      ),
+    );
+    // The activity holds the service bound, so audio_service's own stop
+    // leaves it in the foreground.
+    await _endService();
   }
 }

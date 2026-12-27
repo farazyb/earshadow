@@ -46,6 +46,7 @@ dependencies:
   google_mlkit_translation: ^1.0.3
 
 dev_dependencies:
+  audio_service_platform_interface: ^0.1.3
   flutter_test:
     sdk: flutter
 

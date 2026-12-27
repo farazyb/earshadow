@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.Log
 import android.provider.OpenableColumns
 import com.ryanheise.audioservice.AudioServiceActivity
+import com.ryanheise.audioservice.SessionServiceEnd
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -53,6 +54,10 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "earbudsConnected" -> result.success(earbudsConnected())
+                    "endService" -> {
+                        SessionServiceEnd.end(applicationContext)
+                        result.success(null)
+                    }
                     "moveToBack" -> result.success(moveTaskToBack(true))
                     else -> result.notImplemented()
                 }
