@@ -3,11 +3,13 @@
 #
 #   tool/screen_off_session.sh [minutes] [evidence-dir]
 #
-# Installs the debug APK, starts a session from the setup screen, turns the
-# screen off, sends earbud presses (1 = repeat, 2 = next, 3 = back), lets the
-# session run for the given minutes (default 10), then checks that the screen
-# stayed off, the foreground service and media session are alive and the
-# session kept looping. Exits non-zero on any failed check.
+# Installs the debug APK, finishes the welcome, starts a 20 minute session from
+# Today, turns the screen off, sends earbud presses (1 = repeat, 2 = next, 3 =
+# back), lets the session run for the given minutes (default 10), then checks
+# that the screen stayed off, the foreground service and media session are
+# alive and the session kept looping, and that after the app is killed the next
+# session leaves out what was passed or skipped. Exits non-zero on any failed
+# check. Ask for less than 20 minutes: the session ends by itself at 20.
 #
 # SCORING=1: the session scores attempts. The APK must be built with
 #   --dart-define=OPENROUTER_KEY=standin-key --dart-define=OPENROUTER_URL=http://10.0.2.2:8799/api/v1
@@ -43,7 +45,7 @@ adb shell pm clear "$PKG" >/dev/null
 # The foreground service declares the microphone type, so the app needs the
 # microphone permission before any session; a cleared app has none. Granted up
 # front, as is the notification permission, so no system dialog sits over the
-# setup screen.
+# app.
 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 SCORING="${SCORING:-0}"
@@ -95,13 +97,22 @@ wait_for_text() {
 }
 
 # PACK_FROM_SERVER=<title>: download that pack from the processing service
-# through the library screen and practise it instead of the bundled sample.
+# through Packs, Get more recordings, and practise it instead of the bundled
+# sample.
 # The service must be running and the APK built with its address and token.
+# A cleared app opens on the welcome, whose microphone step is already done.
+tap_label "Finish" || fail "welcome never showed an enabled Finish button"
+pass "the welcome finished without a key"
+
+START_LABEL="Start practice"
+START_LINE='start timed'
 if [ -n "${PACK_FROM_SERVER:-}" ]; then
+  # A tab's spoken label also says its place in the bar.
+  tap_label "Packs" contains || fail "no Packs destination"
   # A tap right after the first frame can land before the app handles input,
   # so open the library again if its screen does not appear.
   for _ in 1 2 3; do
-    tap_label "Library and server" || fail "no Library and server button"
+    tap_label "Get more recordings" || fail "no Get more recordings button"
     wait_for_text 'Download finished packs' 15 && break
   done
   tap_label "Download finished packs" || fail "no Download finished packs button"
@@ -109,23 +120,31 @@ if [ -n "${PACK_FROM_SERVER:-}" ]; then
     || fail "the library screen never reported the download finishing"
   adb shell input keyevent KEYCODE_BACK
   tap_label "$PACK_FROM_SERVER" contains || fail "downloaded pack '$PACK_FROM_SERVER' is not in the list"
-  pass "pack '$PACK_FROM_SERVER' downloaded from the service and selected"
+  START_LABEL="Practise this pack"
+  START_LINE='start pack='
+  pass "pack '$PACK_FROM_SERVER' downloaded from the service and opened"
+fi
+
+# Long enough that the session is still running when the time asked for is up.
+if [ -z "${PACK_FROM_SERVER:-}" ]; then
+  tap_label "20 min" contains || fail "no 20 min session length"
 fi
 
 # A tap right after the first frame can land before the app handles input,
 # so tap again if no session starts within 20 s.
 started=0
 for attempt in 1 2 3; do
-  tap_label "Start session" || fail "setup screen never showed an enabled Start session button"
+  tap_label "$START_LABEL" || fail "never showed an enabled $START_LABEL button"
   for _ in $(seq 1 10); do
-    [ "$(count 'start pack=')" -ge 1 ] && { started=1; break; }
+    [ "$(count "$START_LINE")" -ge 1 ] && { started=1; break; }
     sleep 2
   done
   [ "$started" = 1 ] && break
 done
 [ "$started" = 1 ] || fail "session did not start"
-pass "setup screen offers a labelled Start session button and it starts a session"
-pass "session started: $(session_log | grep 'start pack=' | head -1)"
+pass "a labelled $START_LABEL button starts a session after Get ready"
+pass "session started: $(session_log | grep "$START_LINE" | head -1)"
+READY="$(session_log | grep -o 'start timed ready=[0-9]*' | head -1 | sed 's/.*=//' || true)"
 adb exec-out screencap -p > "$OUT/session-running.png"
 
 sleep 20
@@ -195,13 +214,13 @@ adb shell dumpsys media_session > "$OUT/media_session.txt"
 grep -q "$PKG" "$OUT/media_session.txt" || fail "media session gone at the end"
 session_log > "$OUT/session.log"
 
-# The longest play-and-gap cycle in the sample pack is under 20 s, so a loop
-# logged in the last 30 s shows the session was still going at the end.
+# The default everyday pack's longest play-and-gap cycle is under 20 s, so a
+# loop logged in the last 30 s shows the session was still going at the end.
 LAST_LOOP_TS="$(grep 'loop index' "$OUT/session.log" | tail -1 | awk '{print int($1)}')"
 [ -n "$LAST_LOOP_TS" ] || fail "no loops logged"
 [ $((END_EPOCH - LAST_LOOP_TS)) -le 30 ] || fail "session stopped looping before the end"
-# Between two plays of one sentence the learner gets a gap as long as the
-# clip, so consecutive loops sit at least two clip lengths apart.
+# The learner's gap after a play is never shorter than the clip, so
+# consecutive loops of one sentence sit at least two clip lengths apart.
 session_log | grep 'loop index=' | awk '
   { ts = $1; for (i = 1; i <= NF; i++) { if ($i ~ /^index=/) idx = substr($i, 7); if ($i ~ /^loops=/) n = substr($i, 7); if ($i ~ /^ms=/) ms = substr($i, 4) }
     if (idx == pidx && n == pn + 1 && ts - pts < 2 * ms / 1000.0) { bad++; print "too close: " $0 }
@@ -218,22 +237,34 @@ fi
 pass "after $MINUTES minutes the screen was still off, the service was foreground, the media session active and loops kept coming ($(count 'loop index') loops)"
 adb logcat -d -v epoch -s flutter > "$OUT/logcat-flutter.txt"
 
-# Progress is saved on the phone: kill the app, start again, expect the resume.
-SAVED="$(grep -E '\] (next|back) index=' "$OUT/session.log" | tail -1 | sed 's/.*index=//')"
+# Progress is saved on the phone: kill the app and start again. A pack run
+# resumes at its saved sentence; Today leaves out what was passed or skipped.
+if [ -n "${PACK_FROM_SERVER:-}" ]; then
+  SAVED="$(grep -E '\] (next|back) index=' "$OUT/session.log" | tail -1 | sed 's/.*index=//')"
+  EXPECTED_LINE="start pack=.*index=$SAVED resumed=true"
+else
+  GONE="$(grep -E '\] (pass|skip) index=' "$OUT/session.log" | grep -o 'id=[^ ]*' | sort -u | wc -l)"
+  [ "$GONE" -ge 1 ] || fail "nothing was passed or skipped, so a restart would prove nothing"
+  EXPECTED_LINE="start timed ready=$((READY - GONE)) "
+fi
 restore_power
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell am force-stop "$PKG"
 adb logcat -c
 adb shell am start -n "$PKG/.MainActivity" >/dev/null
+if [ -n "${PACK_FROM_SERVER:-}" ]; then
+  tap_label "Packs" contains || fail "no Packs destination after restart"
+  tap_label "$PACK_FROM_SERVER" contains || fail "pack '$PACK_FROM_SERVER' is gone after restart"
+fi
 resumed=0
 for attempt in 1 2 3; do
-  tap_label "Start session" || fail "no Start session button after restart"
+  tap_label "$START_LABEL" || fail "no $START_LABEL button after restart"
   for _ in $(seq 1 10); do
-    session_log | grep -q "start pack=.*index=$SAVED resumed=true" && { resumed=1; break; }
+    session_log | grep -q "$EXPECTED_LINE" && { resumed=1; break; }
     sleep 2
   done
   [ "$resumed" = 1 ] && break
 done
-[ "$resumed" = 1 ] || fail "session did not resume at sentence index $SAVED"
-pass "after the app was killed, the session resumed at saved index $SAVED"
+[ "$resumed" = 1 ] || fail "after restart expected '$EXPECTED_LINE', got: $(session_log | grep 'start ' | head -1)"
+pass "after the app was killed, the next session remembered the progress: $(session_log | grep "$EXPECTED_LINE" | head -1 | sed 's/.*\[session\] //')"
 adb shell am force-stop "$PKG"

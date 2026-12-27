@@ -6,15 +6,6 @@ import '../engine/ports.dart';
 import '../pack/pack.dart';
 import 'wav.dart';
 
-/// The scoring service could not be reached or answered unusably.
-class ScoringFailure implements Exception {
-  const ScoringFailure(this.message);
-  final String message;
-
-  @override
-  String toString() => 'ScoringFailure: $message';
-}
-
 /// Scores an attempt by sending the recording and the sentence's text to an
 /// audio-input model on OpenRouter and reading three 0 to 100 marks back.
 ///
@@ -67,9 +58,19 @@ class OpenRouterScorer implements AttemptScorer {
       // connectionTimeout bounds the lookup and connect; the system's own
       // limit would leave a weak signal silent for about two minutes.
       request = await _client.postUrl(Uri.parse('$baseUrl/chat/completions'));
-      request.headers
-        ..contentType = ContentType.json
-        ..set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
+      request.headers.contentType = ContentType.json;
+      try {
+        request.headers
+            .set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
+      } on FormatException {
+        // A pasted key with a stray character no header can carry. The
+        // error's text holds the key.
+        request.abort();
+        throw const ScoringFailure(
+          ScoringProblem.keyRefused,
+          'the key cannot be sent',
+        );
+      }
       // Without a length the body goes out in chunks, which not every server
       // reads.
       final bytes = utf8.encode(body);
@@ -79,7 +80,14 @@ class OpenRouterScorer implements AttemptScorer {
       final text =
           await response.transform(utf8.decoder).join().timeout(timeout);
       if (response.statusCode != 200) {
-        throw ScoringFailure('OpenRouter answered ${response.statusCode}');
+        throw _refusal(response.statusCode, _error(text));
+      }
+      // A provider that fails after the status line has gone out answers 200
+      // with an error in place of the reply.
+      final error = _error(text);
+      if (error != null) {
+        final code = error['code'];
+        throw _refusal(code is int ? code : 200, error);
       }
       return _parse(text);
     } on ScoringFailure {
@@ -88,8 +96,57 @@ class OpenRouterScorer implements AttemptScorer {
       // Only the error's type goes into the message: a transport error's
       // text can carry the request's address and headers.
       request?.abort();
-      throw ScoringFailure('request failed: ${e.runtimeType}');
+      final unreachable = e is SocketException ||
+          e is HttpException ||
+          e is TlsException ||
+          e is TimeoutException;
+      throw ScoringFailure(
+        unreachable ? ScoringProblem.unreachable : ScoringProblem.unusable,
+        'request failed: ${e.runtimeType}',
+      );
     }
+  }
+
+  /// The `error` object of a reply, if it holds one.
+  static Map<String, dynamic>? _error(String body) {
+    try {
+      final error = (jsonDecode(body) as Map<String, dynamic>)['error'];
+      return error is Map<String, dynamic> ? error : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Statuses and `metadata` fields as OpenRouter documents them under "API
+  /// Error Handling" and "Limits".
+  static ScoringFailure _refusal(int status, Map<String, dynamic>? error) {
+    final metadata = error?['metadata'];
+    final meta = metadata is Map ? metadata : const <String, dynamic>{};
+    final source = meta['limit_source'];
+    // A 403 can also be this one recording being blocked, which says nothing
+    // about the next.
+    final blocked = meta['error_type'] == 'content_policy_violation' ||
+        meta['error_type'] == 'refusal' ||
+        meta.containsKey('patterns') ||
+        meta.containsKey('flagged_input');
+    final problem = switch (status) {
+      401 => ScoringProblem.keyRefused,
+      // Requests still being billed fill this budget, and it empties by itself.
+      402 when source == 'openrouter_in_flight_budget' => ScoringProblem.busy,
+      402 => ScoringProblem.noCredit,
+      403
+          when source == 'openrouter_key_limit' ||
+              source == 'openrouter_guardrail_budget' ||
+              source == 'openrouter_workspace_budget' =>
+        ScoringProblem.noCredit,
+      403 when !blocked => ScoringProblem.keyRefused,
+      404 => ScoringProblem.modelRefused,
+      400 when '${error?['message']}'.contains('not a valid model') =>
+        ScoringProblem.modelRefused,
+      408 || 429 || >= 500 => ScoringProblem.busy,
+      _ => ScoringProblem.unusable,
+    };
+    return ScoringFailure(problem, 'OpenRouter answered $status');
   }
 
   AttemptScore _parse(String responseBody) {
@@ -112,7 +169,10 @@ class OpenRouterScorer implements AttemptScorer {
         weakestWord: _word(json['weakestWord']),
       );
     } on Object {
-      throw const ScoringFailure('the reply held no usable scores');
+      throw const ScoringFailure(
+        ScoringProblem.unusable,
+        'the reply held no usable scores',
+      );
     }
   }
 

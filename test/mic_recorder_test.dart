@@ -2,6 +2,10 @@
 // the earbuds in call mode. The record package's Android side keeps the call
 // link up after stop and drops it on cancel, so the adapter has to send that
 // cancel even when no take is running.
+//
+// Intent (the task "Bring the tried Earshadow draft into the main version"):
+// the played-back try sounded like a phone call; make it clearer. The take is
+// asked of the microphone at 48 kHz.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -18,6 +22,7 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('attempt');
     addTearDown(() => dir.deleteSync(recursive: true));
     final calls = <String>[];
+    final rates = <Object?>[];
     var recording = false;
     String? path;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -31,6 +36,7 @@ void main() {
           );
         case 'start':
           path = args['path'] as String;
+          rates.add(args['sampleRate']);
           File('test/fixtures/gettysburg_001.wav').copySync(path!);
           recording = true;
         case 'stop':
@@ -53,5 +59,6 @@ void main() {
       'stop',
       'cancel',
     ]);
+    expect(rates, [48000]);
   });
 }

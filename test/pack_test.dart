@@ -1,10 +1,17 @@
 // Intent: "Define the sentence-pack format (audio clips plus a manifest with
 // sentence text and word timings) and bundle one public-domain sample pack."
+// Also the approved plan for clearer practice: add the 40 everyday sentences
+// "as the first pack and the default when no pack was used before", and
+// "Rename the sample to 'Hard: Gettysburg Address', list it last and keep its
+// id so progress stays."
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:screenless_shadowing/pack/pack.dart';
+import 'package:screenless_shadowing/pack/pack_repository.dart';
+
+import 'support/fakes.dart';
 
 const _dir = 'assets/packs/gettysburg';
 
@@ -13,6 +20,44 @@ Map<String, dynamic> _manifest() =>
         as Map<String, dynamic>;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('the starter pack holds 40 short sentences and every clip exists', () {
+    final pack = bundledPack('everyday');
+
+    expect(pack.id, 'everyday-sentences');
+    expect(pack.sentences, hasLength(40));
+    for (final s in pack.sentences) {
+      expect(File('assets/packs/everyday/${s.audio}').existsSync(), isTrue,
+          reason: s.audio);
+      expect(s.text.split(' ').length, inInclusiveRange(2, 12), reason: s.text);
+      expect(s.durationMs, inInclusiveRange(1200, 3500), reason: s.text);
+    }
+  });
+
+  test('everyday sentences are listed first and the hard reading last, after '
+      'packs on the phone', () async {
+    final files = Directory.systemTemp.createTempSync('files');
+    addTearDown(() => files.deleteSync(recursive: true));
+    // A pack as the server's catalogue hands it over.
+    final onPhone = Directory('${files.path}/packs/gettysburg-address')
+      ..createSync(recursive: true);
+    File('${onPhone.path}/manifest.json').writeAsStringSync(jsonEncode(
+      _manifest()
+        ..['id'] = 'gettysburg-address'
+        ..['title'] = 'Gettysburg Address',
+    ));
+
+    final packs = await PackRepository(externalFiles: () async => files).list();
+
+    expect(packs.map((p) => p.title), [
+      'Everyday sentences',
+      'Gettysburg Address',
+      'Hard: Gettysburg Address',
+    ]);
+    expect(packs.last.id, 'gettysburg-sample');
+  });
+
   test('bundled sample pack parses and every clip exists', () {
     final pack = Pack.fromJson(_manifest(), const PackLocation.asset(_dir));
 

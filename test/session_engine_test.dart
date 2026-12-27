@@ -1,16 +1,19 @@
 // Intents: "keeps one sentence looping until told otherwise", "moves repeat,
 // next and back", "speaks short cues" and "saves progress on the phone". Also guards the
-// bug where an interrupted clip replayed through the phone speaker.
+// bug where an interrupted clip replayed through the phone speaker. The gap
+// after a play follows the approved plan: "Without scoring, the gap is the
+// larger of 5 s and twice the clip plus 2 s."
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:screenless_shadowing/engine/session_engine.dart';
+import 'package:screenless_shadowing/pack/pack.dart';
 
 import 'support/fakes.dart';
 
 class _Rig {
-  _Rig() {
+  _Rig([Pack? pack]) {
     engine = SessionEngine(
-      pack: threeSentencePack(),
+      pack: pack ?? threeSentencePack(),
       player: player,
       speaker: speaker,
       store: store,
@@ -28,12 +31,27 @@ void main() {
     fakeAsync((async) {
       final r = _Rig();
       r.engine.start();
-      // 2 s cue, 3 s clip, 3.8 s gap (clip length + 0.8 s), 3 s clip again.
-      async.elapse(const Duration(seconds: 12));
+      // 2 s cue, 3 s clip, 8 s gap (twice the clip plus 2 s).
+      async.elapse(const Duration(milliseconds: 12900));
+      expect(r.player.plays, ['s1']);
+      async.elapse(const Duration(milliseconds: 3200));
 
       expect(r.speaker.spoken, ['Starting. Sentence 1 of 3.']);
       expect(r.player.plays, ['s1', 's1']);
       expect(r.engine.state.loops, 2);
+    });
+  });
+
+  test('a very short sentence still gets 5 s to be said', () {
+    fakeAsync((async) {
+      // "Good morning.", 1.221 s.
+      final r = _Rig(bundledPack('everyday'));
+      r.engine.start();
+      async.elapse(const Duration(milliseconds: 2000 + 1221 + 4900));
+      expect(r.player.plays, ['s001']);
+      async.elapse(const Duration(milliseconds: 200));
+
+      expect(r.player.plays, ['s001', 's001']);
     });
   });
 

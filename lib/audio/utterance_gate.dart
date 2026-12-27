@@ -17,9 +17,13 @@ import 'dart:typed_data';
 /// 100 ms window above any level that suits a silent room, and speech from a
 /// phone in a pocket stays under one that suits a bus.
 class UtteranceGate {
-  UtteranceGate({this.sampleRate = 16000});
+  UtteranceGate({this.sampleRate = 16000, this.onWindow});
 
   final int sampleRate;
+
+  /// Told of each 100 ms window as it closes: the sample it ends before, its
+  /// loudest sample and the room's level, null until that is known.
+  final void Function(int end, double peak, double? room)? onWindow;
 
   /// A pause this long starts a new utterance. 300 ms is shorter than the
   /// pause a person leaves after "Coach" and longer than a gap between words.
@@ -80,11 +84,19 @@ class UtteranceGate {
       _quiet = 0;
       _spokeSincePause = true;
     }
+    onWindow?.call(_total, peak, _room);
   }
 
+  /// The sample at which the latest stretch of talk after a pause began.
+  int get utteranceStart => _start;
+
+  double? get _room => _recentPeaks.length < _startupWindows
+      ? null
+      : _recentPeaks.reduce((a, b) => a < b ? a : b);
+
   double get _quietBelow {
-    if (_recentPeaks.length < _startupWindows) return _startupQuietPeak;
-    final room = _recentPeaks.reduce((a, b) => a < b ? a : b);
+    final room = _room;
+    if (room == null) return _startupQuietPeak;
     final limit = room * _quietFactor;
     return limit < _quietFloor ? _quietFloor : limit;
   }

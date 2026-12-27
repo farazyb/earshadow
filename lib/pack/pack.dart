@@ -95,6 +95,17 @@ class Pack {
   }
 }
 
+/// One sentence to practise and the pack it comes from.
+class PracticeItem {
+  const PracticeItem(this.pack, this.sentence);
+
+  final Pack pack;
+  final Sentence sentence;
+
+  /// Sentence ids repeat between packs, so neither half is enough alone.
+  String get key => '${pack.id}/${sentence.id}';
+}
+
 String _string(Map<dynamic, dynamic> m, String key, String where) {
   final v = m[key];
   if (v is! String || v.trim().isEmpty) {

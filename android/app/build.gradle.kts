@@ -4,6 +4,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// `-P draft=true` builds the trial copy that installs beside the normal app.
+val draft = providers.gradleProperty("draft").orNull == "true"
+
 android {
     namespace = "app.shadowing.screenless_shadowing"
     compileSdk = flutter.compileSdkVersion
@@ -27,6 +30,18 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (draft) applicationIdSuffix = ".draft"
+        manifestPlaceholders["appLabel"] = if (draft) "Earshadow draft" else "Earshadow"
+    }
+
+    // A shortcut names its package in a resource, where the build fills nothing
+    // in, so the draft brings its own copy of the file.
+    if (draft) {
+        sourceSets {
+            listOf("debug", "profile", "release").forEach {
+                getByName(it).res.srcDir("src/draft/res")
+            }
+        }
     }
 
     buildTypes {
@@ -46,4 +61,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // SessionServiceEnd sees AudioService's supertype; the version is the
+    // one audio_service builds against.
+    implementation("androidx.media:media:1.7.0")
 }

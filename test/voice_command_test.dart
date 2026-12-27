@@ -81,6 +81,7 @@ void main() {
       r.hear(VoiceCommand.next);
       async.elapse(const Duration(seconds: 3));
       expect(r.engine.index, 1);
+      expect(r.speaker.spoken.last, 'Next. Sentence 2.');
 
       r.hear(VoiceCommand.skip);
       async.elapse(const Duration(seconds: 3));
@@ -90,7 +91,7 @@ void main() {
       r.hear(VoiceCommand.back);
       async.elapse(const Duration(seconds: 3));
       expect(r.engine.index, 1);
-      expect(r.speaker.spoken.last, 'Sentence 2.');
+      expect(r.speaker.spoken.last, 'Back. Sentence 2.');
     });
   });
 
@@ -102,8 +103,10 @@ void main() {
       final before = r.player.plays.length;
 
       r.hear(VoiceCommand.repeat);
-      async.elapse(const Duration(milliseconds: 100));
+      // The two-second answer, then the clip.
+      async.elapse(const Duration(milliseconds: 2100));
 
+      expect(r.speaker.spoken.last, 'Again.');
       expect(r.engine.index, 0);
       expect(r.player.plays.length, before + 1);
     });
@@ -129,7 +132,8 @@ void main() {
       expect(r.player.plays.length, playsWhilePaused);
 
       r.hear(VoiceCommand.resume);
-      async.elapse(const Duration(seconds: 1));
+      async.elapse(const Duration(seconds: 3));
+      expect(r.speaker.spoken.last, 'Going on.');
       expect(r.engine.playing, isTrue);
       expect(r.engine.index, 1);
       expect(r.engine.state.loops, loopsBeforePause,
@@ -271,8 +275,8 @@ void main() {
     fakeAsync((async) {
       final r = _Rig();
       r.engine.start();
-      // 2 s cue, then plays start at 2 s and 8.8 s: two plays of sentence 1.
-      async.elapse(const Duration(seconds: 12));
+      // 2 s cue, then plays start at 2 s and 13 s: two plays of sentence 1.
+      async.elapse(const Duration(seconds: 17));
       r.hear(VoiceCommand.next);
       async.elapse(const Duration(seconds: 6));
       expect(r.engine.state.loops, 1);

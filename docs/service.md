@@ -6,7 +6,7 @@
 
 1. `ffmpeg` drops any picture and decodes the audio to 16 kHz mono.
 2. `faster-whisper` transcribes with word timings (GPU when available, model `small.en` by default). Silero VAD, the voice-activity detector bundled with faster-whisper, finds the stretches of speech.
-3. `shadowing_service/segmenter.py` cuts sentence clips of 1.5 to 8 seconds. A clip ends at a sentence end or at a pause of 0.6 seconds or more; a longer stretch is split at its best sentence end, pause or comma; a shorter one joins its neighbour. Cuts sit in the middle of the VAD silence between two words.
+3. `shadowing_service/segmenter.py` cuts sentence clips of 1.5 to 5 seconds. A clip ends at a sentence end or at a pause of 0.6 seconds or more; a longer stretch is split at its best sentence end, pause or comma; a shorter one joins its neighbour. Cuts sit in the middle of the VAD silence between two words. Packs made before keep the clips they have.
 4. `ffmpeg` cuts each clip as 64 kbit/s mono MP3 and the manifest is written and checked against the pack rules before the pack is moved into place.
 
 ## Run it
@@ -57,7 +57,7 @@ Fetching YouTube audio breaks YouTube's terms. This is for the owner's own phone
 
 ## Phone
 
-Share an audio or video file, or a YouTube video from the YouTube app (Share, then this app), to the app, or open Library and server, set the server address and token, and choose a recording. The app speaks each step, downloads the finished pack into its packs folder and lists it on the setup screen. "Read the library aloud" speaks the numbered list; "Download finished packs" fetches packs that finished while the app was closed.
+Share an audio or video file, or a YouTube video from the YouTube app (Share, then this app), to the app, or set the server address and token under Settings, Server, then open Packs, Get more recordings and choose one. The app speaks each step, downloads the finished pack into its packs folder and lists it under Packs. "Read the library aloud" speaks the numbered list; "Download finished packs" fetches packs that finished while the app was closed.
 
 A build can preset the server with `flutter build apk --dart-define=SERVICE_URL=http://<address>:8765 --dart-define=SERVICE_TOKEN=<token>`; the emulator reaches the host at `http://10.0.2.2:8765`.
 

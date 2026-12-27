@@ -14,7 +14,11 @@ class FakeRecorder implements AttemptRecorder {
     this.openDelay = Duration.zero,
     this.cancelDelay = Duration.zero,
     this.silent = false,
+    this.take = const [1, 2, 3, 4],
   });
+
+  /// What a finished recording holds.
+  final List<int> take;
 
   final bool broken;
 
@@ -28,8 +32,8 @@ class FakeRecorder implements AttemptRecorder {
   /// How long [cancel] takes, as when it waits behind an opening call link.
   final Duration cancelDelay;
 
-  /// The learner says nothing. Otherwise they speak once, late enough that the
-  /// take ends where a silent one would.
+  /// The learner says nothing. Otherwise they speak once, 2.3 s in, so the
+  /// take ends 3.8 s after it began.
   final bool silent;
   var recording = false;
   var linkUp = false;
@@ -52,7 +56,7 @@ class FakeRecorder implements AttemptRecorder {
     started++;
     if (!silent) {
       _speech = Timer(
-        const Duration(milliseconds: 2800),
+        const Duration(milliseconds: 2300),
         () => voiceLevels.add(true),
       );
     }
@@ -63,7 +67,7 @@ class FakeRecorder implements AttemptRecorder {
     _speech?.cancel();
     recording = false;
     if (unreadable) throw const FileSystemException('cannot read attempt.wav');
-    return const [1, 2, 3, 4];
+    return take;
   }
 
   @override
@@ -79,15 +83,23 @@ class FakeRecorder implements AttemptRecorder {
 /// Answers each attempt from a script of outcomes: an [AttemptScore], or an
 /// exception to throw. Repeats the last outcome when the script runs out.
 class ScriptedScorer implements AttemptScorer {
-  ScriptedScorer(this.outcomes);
+  ScriptedScorer(this.outcomes, {this.delay = Duration.zero});
 
   final List<Object> outcomes;
+
+  /// How long the answer takes, as over a slow link.
+  final Duration delay;
   final scored = <String>[];
+
+  /// The recordings sent, in order.
+  final heard = <List<int>>[];
 
   @override
   Future<AttemptScore> score(Sentence sentence, List<int> wav) async {
     scored.add(sentence.id);
+    heard.add(wav);
     final next = outcomes.length > 1 ? outcomes.removeAt(0) : outcomes.first;
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (next is AttemptScore) return next;
     throw next;
   }
@@ -114,3 +126,17 @@ const goodAttempt =
 /// A miss: marks averaging 62, pronunciation weakest.
 const weakAttempt =
     AttemptScore(vocabulary: 70, pronunciation: 48, fluency: 68);
+
+/// Each tone takes [length] to play, 0.16 s for the turn tone's own.
+class FakeTones implements CueTones {
+  FakeTones([this.length = const Duration(milliseconds: 160)]);
+
+  final Duration length;
+  final played = <CueTone>[];
+
+  @override
+  Future<void> play(CueTone tone) {
+    played.add(tone);
+    return Future<void>.delayed(length);
+  }
+}
