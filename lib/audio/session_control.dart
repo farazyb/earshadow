@@ -41,6 +41,14 @@ class SessionEnded extends SessionStatus {
 abstract class SessionControl {
   ValueListenable<SessionStatus> get status;
 
+  /// Brings the background service up ahead of a start, while the app is still
+  /// on screen: Android refuses a microphone service once the screen is off,
+  /// and the learner may lock the phone during Get ready.
+  Future<void> holdService();
+
+  /// Ends what [holdService] started, when no session follows.
+  Future<void> releaseService();
+
   /// Practises [pack] in order. Throws when the session cannot start, leaving
   /// [status] at [NoSession].
   Future<void> start(Pack pack);

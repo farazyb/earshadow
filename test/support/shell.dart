@@ -48,6 +48,15 @@ class FakeSession implements SessionControl {
   final calls = <String>[];
   final started = <Pack>[];
 
+  /// What was asked of the background service ahead of a start.
+  final service = <String>[];
+
+  @override
+  Future<void> holdService() async => service.add('hold');
+
+  @override
+  Future<void> releaseService() async => service.add('release');
+
   /// The length of each timed session asked for.
   final startedToday = <Duration>[];
 

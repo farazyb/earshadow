@@ -81,15 +81,19 @@ void main() {
     expect(find.text('New'), findsNWidgets(2));
   });
 
+  // Intent (the fault found on the draft, see get_ready_service_test.dart):
+  // the background service is up while Get ready shows, and Cancel ends it.
   testWidgets('Cancel on Get ready starts nothing', (tester) async {
     final s = Shell();
     await s.pump(tester);
     await tester.tap(find.text('Start practice'));
     await tester.pump();
+    expect(s.session.service, ['hold']);
 
     await tester.tap(find.text('Cancel'));
     await countDown(tester);
 
+    expect(s.session.service, ['hold', 'release']);
     expect(s.session.startedToday, isEmpty);
     expect(find.text('Start practice'), findsOneWidget);
   });

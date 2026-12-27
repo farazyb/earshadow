@@ -81,6 +81,7 @@ class SessionLauncher implements SessionControl {
 
   SessionEngine? _engine;
   StreamSubscription<SessionState>? _states;
+  Future<void>? _holding;
 
   /// Bumped by every start and end, so work left over from an earlier session
   /// can tell that it is no longer wanted.
@@ -99,6 +100,38 @@ class SessionLauncher implements SessionControl {
 
   Future<void> stopPreview() async {
     if (_status.value is! SessionRunning) await _player.stop();
+  }
+
+  Future<SessionHandler> _service() => _initing ??= AudioService.init(
+    builder: SessionHandler.new,
+    config: const AudioServiceConfig(
+      androidNotificationChannelId:
+          'app.shadowing.screenless_shadowing.session',
+      androidNotificationChannelName: 'Shadowing session',
+      androidStopForegroundOnPause: false,
+    ),
+  );
+
+  @override
+  Future<void> holdService() => _holding = _hold();
+
+  Future<void> _hold() async {
+    try {
+      // Without the permission Android refuses the service. The start asks for
+      // it, so nothing is asked here.
+      if (!await _microphone.hasPermission(request: false)) return;
+      final handler = _handler = await _service();
+      handler.hold();
+    } on Object catch (e) {
+      // The start that follows meets the same failure and reports it.
+      debugPrint('[session] service not held: ${e.runtimeType}');
+    }
+  }
+
+  @override
+  Future<void> releaseService() async {
+    await _holding;
+    if (_status.value is! SessionRunning) await _handler?.close();
   }
 
   @override
@@ -144,16 +177,7 @@ class SessionLauncher implements SessionControl {
         recorder: _microphone,
         phoneMic: settings.phoneMic,
       );
-      final handler = await (_initing ??= AudioService.init(
-        builder: SessionHandler.new,
-        config: const AudioServiceConfig(
-          androidNotificationChannelId:
-              'app.shadowing.screenless_shadowing.session',
-          androidNotificationChannelName: 'Shadowing session',
-          androidStopForegroundOnPause: false,
-        ),
-      ));
-      _handler = handler;
+      final handler = _handler = await _service();
       if (stale()) return;
       await _player.stop();
       // Made once the engine is, which it listens for.

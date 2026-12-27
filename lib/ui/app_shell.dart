@@ -199,6 +199,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _popToRoot();
     unawaited(widget.services.stopPreview());
     widget.services.session.dismiss();
+    unawaited(widget.services.session.holdService());
     setState(() {
       _ready = (pack: pack, items: items);
       _error = null;
@@ -315,7 +316,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         speaker: services.speaker,
         earbudsConnected: services.earbudsConnected,
         onBegin: () => _begin(ready.pack, ready.items),
-        onCancel: () => setState(() => _ready = null),
+        onCancel: () {
+          unawaited(services.session.releaseService());
+          setState(() => _ready = null);
+        },
       );
     }
     if (status is SessionEnded) {

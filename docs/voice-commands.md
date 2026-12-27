@@ -30,9 +30,11 @@ spotter did not act on, which catches many more voices and accents.
   feeds it to sherpa-onnx's keyword spotter (zipformer gigaspeech 3.3M, int8,
   bundled in `assets/voice/`). Everything runs on the phone.
 - The microphone runs inside the session's foreground service (types
-  mediaPlayback and microphone). The listener starts with each session,
-  from a Start button or the home-screen shortcut, after the service is up; Android refuses
-  to start background microphone use with the screen off.
+  mediaPlayback and microphone). The service starts as Get ready opens, while
+  the app is still on screen, so the phone may be locked during the count;
+  Android refuses to start background microphone use with the screen off.
+  Cancel ends it. The listener starts with each session, from a Start button or
+  the home-screen shortcut, after the service is up.
 - A new keyword stream replaces the old one after each hit and after a second
   of silence: one long-running stream stopped matching phrases that a fresh
   one catches.

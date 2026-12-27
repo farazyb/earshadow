@@ -8,6 +8,7 @@ import '../engine/ports.dart';
 import '../engine/session_engine.dart';
 import '../voice/voice_command.dart';
 import 'device.dart';
+import 'session_control.dart';
 
 const repeatAction = 'repeat';
 
@@ -41,6 +42,21 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
 
   SessionEngine get engine => _engine!;
   bool get hasSession => _engine != null;
+
+  /// Whether the service is up ahead of an engine that has not played yet.
+  bool _held = false;
+
+  /// Puts the service in the foreground before there is a session; see
+  /// [SessionControl.holdService]. Only a playing state does that, so it stays
+  /// playing until the engine plays or [close].
+  void hold() {
+    if (_engine != null) return;
+    _held = true;
+    mediaItem.add(const MediaItem(id: 'ready', title: 'Get ready'));
+    playbackState.add(
+      PlaybackState(processingState: AudioProcessingState.ready, playing: true),
+    );
+  }
 
   Future<void> attach(SessionEngine next) async {
     await _detach();
@@ -163,6 +179,7 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   (int, bool)? _published;
 
   void _publish(SessionState s) {
+    if (s.playing) _held = false;
     if (_published == (s.index, s.playing)) return;
     _published = (s.index, s.playing);
     final sentence = engine.current;
@@ -192,7 +209,9 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
         },
         androidCompactActionIndices: const [0, 1, 3],
         processingState: AudioProcessingState.ready,
-        playing: s.playing,
+        // A new engine is not playing yet, and a service that drops out of
+        // playing cannot come back with the screen off.
+        playing: s.playing || _held,
       ),
     );
   }
@@ -243,6 +262,7 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   Future<void> close() async {
     await _detach();
     _published = null;
+    _held = false;
     // `playing` must drop, or the next session's start is no change to
     // audio_service and it never returns to the foreground.
     playbackState.add(
