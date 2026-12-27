@@ -26,6 +26,10 @@ An Android-only Flutter app for language shadowing with the screen off. It is in
 
 Run `python tool/fetch_voice_model.py` before building the app. Flutter stable, the Android SDK with platform 37, and a JDK 17 or newer for Gradle (Android Studio's bundled JBR works; set `JAVA_HOME` to it). If `flutter` is not on `PATH`, clone it with `git clone --depth 1 -b stable https://github.com/flutter/flutter.git` into your own temp folder and put its `bin` on `PATH`; nobody has to install it for you. The emulator image is `Medium_Phone_API_37.0`.
 
+## Draft build
+
+`flutter build apk --release --target-platform android-arm64 -P draft=true` builds "Earshadow draft" (id ending `.draft`), which installs beside the normal app. Run `python tool/fetch_voice_model.py` first, or voice commands lose the second listener. `android/app/src/draft/res` holds the draft's copy of the home-screen shortcut; change it with `main`'s.
+
 ## Gate
 
 Run all of these before any change is called done:
