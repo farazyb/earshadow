@@ -4,7 +4,7 @@ A new sentence is first introduced with its meaning and a slow play, in which no
 
 ## What is sent where
 
-The recording (16 kHz mono WAV) and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-3.5-flash-lite` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails. With voice commands, a recording of 4 s of speech or less is first checked on
+The take is recorded at 48 kHz mono, so that it sounds clear when it is played back. A 16 kHz copy of it and the sentence's text go to OpenRouter's `chat/completions` endpoint as an `input_audio` message, with the learner's OpenRouter key as the bearer token. The model, `google/gemini-3.5-flash-lite` by default, answers with three marks from 0 to 100 and the one word it found least clear: vocabulary (the right words, none dropped or added), pronunciation (sounds, stress, intonation) and fluency (pace, pauses, rhythm). The overall score is their average. A request waits at most 30 seconds to connect and again to be answered, then fails. With voice commands, a recording of 4 s of speech or less is first checked on
 the phone and not sent when it holds a command; a longer one can still contain
 a spoken command (`docs/voice-commands.md`, With scoring on).
 
@@ -16,6 +16,7 @@ The recording file is deleted from the phone as soon as it is read into memory; 
 
 A sentence passes at the pass mark, 70 by default and settable from 40 to 95. The gate is soft:
 
+- Not the sentence: a reply that marks vocabulary 0 heard none of the sentence's words, such as a command neither listener made out, or other talk. It is no score and no miss: nothing is marked, the phone says "That was not the sentence. Try again." and the sentence loops.
 - Pass: the sentence is stored as mastered, the phone says the score and moves to the next sentence not yet mastered. In a pack run, when none is left ahead, it says how many sentences were skipped and goes back to the first of them; when none were skipped, passing ends the session. Today's session moves along its own list and ends at the end of it or when its time is up (`docs/review.md`).
 - In Today's session every sentence has to be passed again, so one mastered earlier is gated too.
 - Miss: the phone says the score and the word that was unclear (or the weakest part when the model names no word), says "You said", plays the learner's own try (Hearing your try) and loops the sentence again. The second miss in a row brings the slow play back once (`docs/understand-first.md`).
@@ -32,7 +33,7 @@ Two things play the learner's own try back, each followed by the original: a mis
 
 The try is kept in the app's memory for the turn that made it and dropped once it has been played, when the turn is cut off, or when the session stops. It is never written to the practice history. To play it, the app writes one file, `try.wav`, in its cache folder and deletes it when the playback ends, at once when a command or a stop cuts it short. A file left behind because the app was killed mid-turn or mid-playback, `try.wav` or the recorder's `attempt.wav`, is deleted when the app next opens.
 
-The microphone is released as soon as the turn ends, so that Bluetooth earbuds leave call mode and the try, the verdict and the original play at their normal quality. A command or an earbud press during the try stops it at once, and unplugging the earbuds pauses the session. A try that cannot be played is skipped and the sentence carries on. What voice control hears meanwhile is in `docs/voice-commands.md`, With scoring on.
+The try is played as recorded, at 48 kHz. The microphone is released as soon as the turn ends, so that Bluetooth earbuds leave call mode and the try, the verdict and the original play at their normal quality. A command or an earbud press during the try stops it at once, and unplugging the earbuds pauses the session. A try that cannot be played is skipped and the sentence carries on. What voice control hears meanwhile is in `docs/voice-commands.md`, With scoring on.
 
 ## When there is no score
 
@@ -65,7 +66,7 @@ A 0.16 s tone at 660 Hz (`assets/tones/your_turn.wav`) plays once the microphone
 - To finish: three times the clip's length from the first sound, and never less than 10 seconds.
 - The end: 1.5 seconds of quiet after speaking.
 
-The level that counts as speech (-35 dBFS) is untuned, since no spoken trial has run on a phone.
+What counts as speech depends on the room. In a quiet one it is anything above -35 dBFS. When even the quietest tenth of the take is above -45 dBFS, the room is loud, and speech is what comes within 12 dB of the take's loud syllables, the third loudest reading. Both numbers come from the levels of one trial on one phone. A very quiet voice in a loud room can still be lost in it.
 
 Hear yourself records each turn with the same tone and the same limits. With Just repeat, or Scored without a key, nothing is recorded and no tone plays; the loop waits twice the clip's length plus 2 seconds, and at least 5 seconds.
 

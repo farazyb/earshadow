@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show SystemNavigator;
 
 import '../engine/multi_press.dart';
@@ -19,7 +20,9 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
     Future<void> Function()? closeApp,
     Future<bool?> Function()? earbudsConnected,
     Future<void> Function()? endService,
+    Stream<void> Function()? outputChanges,
   }) : _endService = endService ?? Device().endService,
+       _outputChanges = outputChanges ?? Device().outputChanges,
        _closeApp = closeApp ?? SystemNavigator.pop,
        _earbudsConnected = earbudsConnected ?? Device().earbudsConnected {
     _presses = MultiPressDetector(onCommand: _onPress);
@@ -33,6 +36,18 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   final Future<void> Function() _closeApp;
   final Future<bool?> Function() _earbudsConnected;
   final Future<void> Function() _endService;
+  final Stream<void> Function() _outputChanges;
+  StreamSubscription<void>? _outputs;
+
+  /// Whether earbuds were connected when last asked; null when not known.
+  bool? _earbudsIn;
+
+  /// Runs while earbuds that just connected are still being put in.
+  Timer? _settling;
+
+  /// Putting an earbud in touches it. In the phone trial that touch came 3 s
+  /// after the earbuds reconnected and restarted the sentence.
+  static const _puttingIn = Duration(seconds: 5);
   CommandListener? _listener;
 
   /// Whether the try now playing can reach the microphone.
@@ -64,6 +79,23 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
     _published = null;
     _subscription = next.states.listen(_publish);
     _publish(next.state);
+    // Not waited for: a phone slow to answer must not hold the session back.
+    _outputs = _outputChanges().listen(
+      (_) => unawaited(_lookForEarbuds()),
+      // Without these events only the touch of putting earbuds in gets through.
+      onError: (Object e) =>
+          debugPrint('[session] outputs unknown: ${e.runtimeType}'),
+    );
+    unawaited(_lookForEarbuds());
+  }
+
+  Future<void> _lookForEarbuds() async {
+    final now = await _earbudsConnected();
+    if (now == true && _earbudsIn == false) {
+      _settling?.cancel();
+      _settling = Timer(_puttingIn, () {});
+    }
+    if (now != null) _earbudsIn = now;
   }
 
   /// Starts voice control for the attached session. Call it after the engine
@@ -129,6 +161,10 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
     _misses = null;
     await _subscription?.cancel();
     _subscription = null;
+    unawaited(_outputs?.cancel());
+    _outputs = null;
+    _settling?.cancel();
+    _earbudsIn = null;
     final engine = _engine;
     _engine = null;
     await engine?.stop();
@@ -220,7 +256,7 @@ class SessionHandler extends BaseAudioHandler implements TryEars {
   /// the number of clicks, so the burst is counted by [MultiPressDetector].
   @override
   Future<void> click([MediaButton button = MediaButton.media]) async {
-    if (_engine == null) return;
+    if (_engine == null || (_settling?.isActive ?? false)) return;
     switch (button) {
       case MediaButton.media:
         _presses.press();

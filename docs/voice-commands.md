@@ -134,7 +134,8 @@ take away unsent. A take of 4 s of speech or less is also read by the second
 recogniser before it is sent, and one that holds a command is neither uploaded
 nor scored. Command words can still reach the scoring service inside a longer
 take, when neither listener makes them out, or in a build without the second
-recogniser's model.
+recogniser's model. A take that the service marks as holding none of the
+sentence's words gets no score either (`docs/scoring.md`, The gate).
 
 - "Coach, next" on a sentence not passed is held back like a pressed next. The
   phone says "Not mastered yet. To skip, say next again after Coach.", and a
@@ -146,7 +147,7 @@ recogniser's model.
   the last score of this sentence in this session. Without scoring it says how
   many sentences were practised and how often this one played.
 
-While the learner's try is played back (`docs/scoring.md`, Hearing your try), what happens depends on where the sound goes. With earbuds or headphones connected the microphone cannot hear the try, so listening goes on and a said command stops it. Through the loudspeaker, or when the phone cannot say where sound goes, nothing heard counts as a command until the try has ended, and listening then starts afresh, so words in the recording are not joined to what is said next. Earbud presses and the lock-screen buttons work either way. Android reports a Bluetooth speaker the same way as Bluetooth earbuds, so through one a command word spoken in the try could be heard as a command.
+While the learner's try is played back (`docs/scoring.md`, Hearing your try), what happens depends on where the sound goes. With earbuds or headphones connected the microphone cannot hear the try, so listening goes on and a said command stops it. Through the loudspeaker, or when the phone cannot say where sound goes, nothing heard counts as a command until the try has ended, and listening then starts afresh, so words in the recording are not joined to what is said next. Earbud presses and the lock-screen buttons work either way. The exception is the 5 seconds after earbuds connect, when a press on them does nothing, since putting one in touches it. Taking out one of two earbuds and putting it back changes nothing Android reports, so that touch still counts. Android reports a Bluetooth speaker the same way as Bluetooth earbuds, so through one a command word spoken in the try could be heard as a command.
 
 ## Keywords
 

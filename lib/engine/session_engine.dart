@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 
 import '../pack/pack.dart';
+import '../scoring/wav.dart';
 import 'ports.dart';
 
 /// What the session is doing, for the screen. [youSaid] is the learner's own
@@ -1235,7 +1236,8 @@ class SessionEngine implements SessionView {
       _log('attempt recorded index=$_index bytes=${take?.length ?? 0}');
       if (!spoke || take == null) throw const AttemptNotHeard();
       wav = take;
-      final held = await s?.holdsCommand?.call(wav, sentence) ?? false;
+      final speech = s == null ? wav : speechCopy(wav);
+      final held = await s?.holdsCommand?.call(speech, sentence) ?? false;
       if (!live()) return true;
       if (held) {
         _log('take held back, said to the app index=$_index');
@@ -1244,7 +1246,7 @@ class SessionEngine implements SessionView {
         if (live()) await askAgain();
         return true;
       }
-      marks = await s?.scorer.score(sentence, wav);
+      marks = await s?.scorer.score(sentence, speech);
     } on AttemptNotHeard {
       _log('attempt not heard index=$_index');
       if (live()) {
@@ -1294,6 +1296,15 @@ class SessionEngine implements SessionView {
       if (!await _compare(generation, wav)) return true;
       _closeRound();
       return false;
+    }
+    // None of the sentence's words: a command the listeners missed, or other
+    // talk. It is not a try at the sentence, so it gets no score and no miss.
+    if (score.vocabulary == 0) {
+      _log('attempt was not the sentence index=$_index');
+      _closeRound();
+      _setPhase(SessionPhase.listen);
+      await speaker.speak('That was not the sentence. Try again.');
+      return !live();
     }
     final overall = score.overall;
     final scored = item;

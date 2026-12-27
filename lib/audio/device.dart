@@ -1,3 +1,4 @@
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/services.dart';
 
 /// What only the Android side can tell or do; see MainActivity.
@@ -14,6 +15,12 @@ class Device {
     } on MissingPluginException {
       return null;
     }
+  }
+
+  /// Fires when an audio device appears or goes.
+  Stream<void> outputChanges() async* {
+    final audio = await AudioSession.instance;
+    yield* audio.devicesChangedEventStream;
   }
 
   /// Takes the session service out of the foreground, removes its

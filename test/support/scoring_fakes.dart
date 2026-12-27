@@ -14,7 +14,11 @@ class FakeRecorder implements AttemptRecorder {
     this.openDelay = Duration.zero,
     this.cancelDelay = Duration.zero,
     this.silent = false,
+    this.take = const [1, 2, 3, 4],
   });
+
+  /// What a finished recording holds.
+  final List<int> take;
 
   final bool broken;
 
@@ -63,7 +67,7 @@ class FakeRecorder implements AttemptRecorder {
     _speech?.cancel();
     recording = false;
     if (unreadable) throw const FileSystemException('cannot read attempt.wav');
-    return const [1, 2, 3, 4];
+    return take;
   }
 
   @override
@@ -87,9 +91,13 @@ class ScriptedScorer implements AttemptScorer {
   final Duration delay;
   final scored = <String>[];
 
+  /// The recordings sent, in order.
+  final heard = <List<int>>[];
+
   @override
   Future<AttemptScore> score(Sentence sentence, List<int> wav) async {
     scored.add(sentence.id);
+    heard.add(wav);
     final next = outcomes.length > 1 ? outcomes.removeAt(0) : outcomes.first;
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (next is AttemptScore) return next;

@@ -218,6 +218,40 @@ void main() {
     });
   });
 
+  // Intent (the task "Bring the tried Earshadow draft into the main version"):
+  // "never score a missed command as a sentence". The outcome is the model's
+  // reply in the phone trial to a "Coach, back" that neither listener heard.
+  test('a take with none of the sentence\'s words gets no score and counts as '
+      'no miss', () {
+    fakeAsync((async) {
+      final r = _Rig([
+        const AttemptScore(
+          vocabulary: 0,
+          pronunciation: 0,
+          fluency: 0,
+          weakestWord: 'station',
+        ),
+        weakAttempt,
+      ]);
+      r.engine.start();
+      async.elapse(_firstVerdict);
+
+      expect(
+        r.speaker.spoken.last,
+        'That was not the sentence. Try again.',
+      );
+      expect(r.mastery.saved, isEmpty);
+      expect(r.engine.index, 0);
+
+      // The next take is the first miss: the slow play comes only at a second.
+      async.elapse(const Duration(seconds: 25));
+      expect(r.player.recordings, isNotEmpty);
+      expect(r.speaker.spoken.where((c) => c.startsWith('Score 0')), isEmpty);
+      expect(r.player.plays.take(4), ['s1', 's1', FakePlayer.tryPlay, 's1']);
+      expect(r.player.speeds.take(3), [1, 1, 1]);
+    });
+  });
+
   test('a silent attempt is spoken as not heard and the sentence stays locked',
       () {
     fakeAsync((async) {

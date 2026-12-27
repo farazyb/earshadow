@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/ports.dart';
 import '../pack/pack.dart';
+import 'speech_level.dart';
 
 /// How long a play may take before it is given up. A slowed clip lasts longer
 /// than its own length.
@@ -245,12 +246,6 @@ class MicAttemptRecorder implements AttemptRecorder {
   /// link alone; otherwise record's default may switch the earbuds to it.
   final bool phoneMic;
 
-  /// Loudest level, in dBFS, that still counts as quiet; a take that never
-  /// rises above it is not scored. Room noise and the hiss of earbud
-  /// microphones sit well below it; speech sits above. Chosen without a spoken
-  /// trial on a phone, so it is the first thing to tune.
-  static const voiceFloorDb = -35.0;
-
   final _voice = StreamController<bool>.broadcast();
   StreamSubscription<Amplitude>? _levels;
 
@@ -263,7 +258,9 @@ class MicAttemptRecorder implements AttemptRecorder {
     await _recorder.start(
       RecordConfig(
         encoder: AudioEncoder.wav,
-        sampleRate: 16000,
+        // The try is played back as recorded, and at 16 kHz it sounded like a
+        // phone call. What is checked and scored is a 16 kHz copy.
+        sampleRate: 48000,
         numChannels: 1,
         // The default takes audio focus and pauses the recording when the
         // session's own turn tone takes it back.
@@ -278,9 +275,10 @@ class MicAttemptRecorder implements AttemptRecorder {
       path: '${dir.path}/$_takeName',
     );
     await _levels?.cancel();
+    final level = SpeechLevel();
     _levels = _recorder
         .onAmplitudeChanged(const Duration(milliseconds: 100))
-        .listen((a) => _voice.add(a.current > voiceFloorDb));
+        .listen((a) => _voice.add(level.add(a.current)));
   }
 
   @override
