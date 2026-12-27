@@ -1,6 +1,5 @@
-// Intent (the captain's "i am going to work ... impeliment the a drfat for
-// final version", and the fault found on that draft): a learner who presses
-// Start and locks the phone during the Get ready count still gets their
+// Intent (a fault found while proving the draft on an emulator): a learner who
+// presses Start and locks the phone during the Get ready count still gets their
 // session. Android refuses a microphone service once the screen is off, so the
 // service goes to the foreground while Get ready shows, stays there into the
 // session, and ends when no session follows. The launcher runs as in the app,
